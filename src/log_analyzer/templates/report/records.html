@@ -1,0 +1,372 @@
+{% extends "report/base.html" %}
+{% block report_content %}
+    <section class="panel compact-panel record-explorer" id="records">
+      <div class="panel-heading">
+        <div><p class="eyebrow">INTERACTIVE REPORT</p><h2>Log records</h2>
+          <p class="muted">Filter or sort records, then click a blue field value to zoom in on it.</p>
+        </div>
+        <span class="record-total">{{ report.summary.parsed_entries }} records scanned</span>
+      </div>
+      <div class="record-filters" role="search" aria-label="Filter log records">
+        <div class="record-search-wrap">
+          <label class="field-label" for="record-search">Search fields</label>
+          <input class="record-filter" id="record-search" type="search" placeholder="IP, username, host, path, or message">
+        </div>
+        <div><label class="field-label" for="record-level">Level</label>
+          <select class="record-filter" id="record-level"><option value="">All levels</option>{% for level, count in report.levels.items() %}<option value="{{ level }}">{{ level }} ({{ count }})</option>{% endfor %}</select>
+        </div>
+        <div><label class="field-label" for="record-source">Source</label>
+          <select class="record-filter" id="record-source"><option value="">All sources</option>{% for source, count in report.sources.items() %}<option value="{{ source }}">{{ source }} ({{ count }})</option>{% endfor %}</select>
+        </div>
+        <div><label class="field-label" for="record-status">HTTP status</label>
+          <select class="record-filter" id="record-status"><option value="">All statuses</option>{% for status, count in report.status_codes.items() %}<option value="{{ status }}">{{ status }} ({{ count }})</option>{% endfor %}</select>
+        </div>
+        <button class="button secondary reset-record-filters" id="reset-record-filters" type="button">Reset</button>
+      </div>
+      <div class="advanced-filter-panel" aria-label="Advanced record filters">
+        <div class="advanced-filter-heading">
+          <div><strong>Advanced filters</strong><span>Build conditions across normalized event fields.</span></div>
+          <button class="button secondary" id="add-record-rule" type="button">＋ Add condition</button>
+        </div>
+        <div class="advanced-filter-logic">
+          <label class="field-label" for="record-filter-logic">Combine conditions</label>
+          <select class="record-filter" id="record-filter-logic">
+            <option value="all">Match all conditions (AND)</option>
+            <option value="any">Match any condition (OR)</option>
+          </select>
+          <span class="muted">Use NOT on a condition to exclude its matches. Wildcards: * and ?</span>
+        </div>
+        <div class="advanced-filter-rules" id="record-filter-rules" aria-live="polite"></div>
+      </div>
+      <p class="muted record-result-count" id="record-result-count" aria-live="polite"></p>
+      <div class="table-wrap record-table-wrap">
+        <table class="report-table" id="record-table">
+          <thead><tr>
+            <th scope="col" data-sort="line_number" aria-sort="ascending"><button type="button" class="sort-control">Line</button></th>
+            <th scope="col" data-sort="timestamp"><button type="button" class="sort-control">Timestamp</button></th>
+            <th scope="col" data-sort="level"><button type="button" class="sort-control">Level</button></th>
+            <th scope="col" data-sort="source"><button type="button" class="sort-control">Source</button></th>
+            <th scope="col" data-sort="file"><button type="button" class="sort-control">File</button></th>
+            <th scope="col" data-sort="ip"><button type="button" class="sort-control">IP address</button></th>
+            <th scope="col" data-sort="username"><button type="button" class="sort-control">User</button></th>
+            <th scope="col" data-sort="host"><button type="button" class="sort-control">Host</button></th>
+            <th scope="col" data-sort="http_path"><button type="button" class="sort-control">Request</button></th>
+            <th scope="col" data-sort="status_code"><button type="button" class="sort-control">Status</button></th>
+            <th scope="col" data-sort="message"><button type="button" class="sort-control">Message</button></th>
+          </tr></thead>
+          <tbody id="record-table-body"><tr><td colspan="11" class="table-empty">Preparing bounded event sample…</td></tr></tbody>
+        </table>
+      </div>
+      {% if report.event_rows_truncated %}
+      <p class="muted quality-note">Showing a bounded sample of the first {{ report.event_rows|length }} records. All {{ report.summary.parsed_entries }} non-empty records were scanned and included in aggregate totals; interactive filtering applies to the sample only.</p>
+      {% else %}
+      <p class="muted quality-note">All {{ report.summary.parsed_entries }} non-empty records are available in this table.</p>
+      {% endif %}
+      <button class="button secondary show-more" id="show-more-records" type="button" hidden>Show more rows</button>
+    </section>
+{% endblock %}
+{% block report_scripts %}
+  <script>
+    const reportData = {{ report|tojson }};
+    const logRecords = reportData.event_rows;
+    const recordSearch = document.getElementById("record-search");
+    const recordLevel = document.getElementById("record-level");
+    const recordSource = document.getElementById("record-source");
+    const recordStatus = document.getElementById("record-status");
+    const recordBody = document.getElementById("record-table-body");
+    const recordCount = document.getElementById("record-result-count");
+    const resetRecordFilters = document.getElementById("reset-record-filters");
+    const showMoreRecords = document.getElementById("show-more-records");
+    const recordFilterRules = document.getElementById("record-filter-rules");
+    const recordFilterLogic = document.getElementById("record-filter-logic");
+    const addRecordRule = document.getElementById("add-record-rule");
+    const recordTotal = {{ report.summary.parsed_entries }};
+    let recordLimit = 50;
+    let recordSort = "line_number";
+    let recordSortDirection = 1;
+    const recordRuleFields = [
+      ["timestamp", "Timestamp"], ["level", "Level"], ["source", "Source"],
+      ["file", "Source file"],
+      ["ip", "IP address"], ["username", "Username"], ["host", "Host"],
+      ["process", "Process"], ["http_method", "HTTP method"],
+      ["http_path", "Request path"], ["status_code", "HTTP status"],
+      ["message", "Message"], ["request", "Method + path"]
+    ];
+    const recordRuleOperators = [
+      ["contains", "contains"], ["equals", "equals"],
+      ["wildcard", "matches wildcard"], ["is_set", "is set"], ["is_empty", "is empty"]
+    ];
+    const recordSearchText = (row) => [
+      row.timestamp, row.level, row.source, row.file, row.ip, row.username, row.host,
+      row.process, row.http_method, row.http_path, row.status_code, row.message
+    ].filter((value) => value !== null && value !== undefined).join(" ").toLowerCase();
+    const addSelectOptions = (select, options) => {
+      options.forEach(([value, label]) => {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = label;
+        select.append(option);
+      });
+    };
+    const createRecordRule = () => {
+      if (!recordFilterRules) return;
+      const rule = document.createElement("div");
+      rule.className = "advanced-filter-rule";
+
+      const fieldLabel = document.createElement("label");
+      fieldLabel.className = "field-label";
+      fieldLabel.textContent = "Field";
+      const field = document.createElement("select");
+      field.className = "record-filter rule-field";
+      addSelectOptions(field, recordRuleFields);
+      fieldLabel.append(field);
+
+      const operatorLabel = document.createElement("label");
+      operatorLabel.className = "field-label";
+      operatorLabel.textContent = "Condition";
+      const operator = document.createElement("select");
+      operator.className = "record-filter rule-operator";
+      addSelectOptions(operator, recordRuleOperators);
+      operatorLabel.append(operator);
+
+      const valueLabel = document.createElement("label");
+      valueLabel.className = "field-label rule-value-label";
+      valueLabel.textContent = "Value";
+      const value = document.createElement("input");
+      value.className = "record-filter rule-value";
+      value.type = "text";
+      value.autocomplete = "off";
+      value.placeholder = "Enter a value";
+      valueLabel.append(value);
+
+      const negateLabel = document.createElement("label");
+      negateLabel.className = "rule-negate";
+      const negate = document.createElement("input");
+      negate.className = "rule-not";
+      negate.type = "checkbox";
+      negateLabel.append(negate, document.createTextNode(" NOT"));
+
+      const remove = document.createElement("button");
+      remove.className = "button secondary remove-record-rule";
+      remove.type = "button";
+      remove.textContent = "Remove";
+      remove.setAttribute("aria-label", "Remove filter condition");
+
+      rule.append(fieldLabel, operatorLabel, valueLabel, negateLabel, remove);
+      recordFilterRules.append(rule);
+      updateRecordRuleValue(rule);
+      value.focus();
+    };
+    const updateRecordRuleValue = (rule) => {
+      const operator = rule.querySelector(".rule-operator");
+      const valueLabel = rule.querySelector(".rule-value-label");
+      const value = rule.querySelector(".rule-value");
+      const needsValue = operator?.value !== "is_set" && operator?.value !== "is_empty";
+      if (valueLabel) valueLabel.hidden = !needsValue;
+      if (value) value.disabled = !needsValue;
+    };
+    const recordRuleMatches = (row, rule) => {
+      const field = rule.querySelector(".rule-field")?.value || "";
+      const operator = rule.querySelector(".rule-operator")?.value || "";
+      const expected = rule.querySelector(".rule-value")?.value.trim() || "";
+      if (!["is_set", "is_empty"].includes(operator) && !expected) return null;
+      const raw = field === "request"
+        ? [row.http_method, row.http_path].filter(Boolean).join(" ")
+        : row[field];
+      const actual = raw === null || raw === undefined ? "" : String(raw);
+      const actualLower = actual.toLowerCase();
+      const expectedLower = expected.toLowerCase();
+      let matches;
+      if (operator === "contains") {
+        matches = actualLower.includes(expectedLower);
+      } else if (operator === "equals") {
+        matches = actualLower === expectedLower;
+      } else if (operator === "wildcard") {
+        const escaped = expectedLower.replace(/[.+^${}()|[\]\\]/g, "\\$&")
+          .replace(/\*/g, ".*").replace(/\?/g, ".");
+        matches = new RegExp(`^${escaped}$`, "i").test(actual);
+      } else if (operator === "is_set") {
+        matches = actual.trim() !== "";
+      } else {
+        matches = actual.trim() === "";
+      }
+      return rule.querySelector(".rule-not")?.checked ? !matches : matches;
+    };
+    const activeRecordRulesMatch = (row) => {
+      const rules = Array.from(recordFilterRules?.querySelectorAll(".advanced-filter-rule") || [])
+        .map((rule) => recordRuleMatches(row, rule))
+        .filter((result) => result !== null);
+      if (!rules.length) return true;
+      return recordFilterLogic?.value === "any"
+        ? rules.some(Boolean)
+        : rules.every(Boolean);
+    };
+    const pivotButton = (value, field) => {
+      if (value === null || value === undefined || value === "") return "—";
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "pivot-link";
+      button.dataset.pivot = field;
+      button.textContent = String(value);
+      button.title = `Filter records by ${field}: ${value}`;
+      return button;
+    };
+    const recordCell = (row, field) => {
+      const cell = document.createElement("td");
+      const value = row[field];
+      if (["level", "source", "file", "ip", "username", "host", "status_code"].includes(field)) {
+        if (field === "level" && value) {
+          const badge = document.createElement("span");
+          badge.className = `table-level table-level-${String(value).toLowerCase()}`;
+          badge.append(pivotButton(value, field));
+          cell.append(badge);
+        } else {
+          cell.append(pivotButton(value, field));
+        }
+      } else if (field === "http_path") {
+        cell.append(pivotButton(
+          [row.http_method, row.http_path].filter(Boolean).join(" ") || null,
+          "request"
+        ));
+      } else if (field === "message") {
+        const message = document.createElement("span");
+        message.className = "record-message";
+        message.textContent = row.message || "—";
+        if (row.message_truncated) {
+          message.title = "Message preview capped at 500 characters.";
+        } else {
+          message.title = row.message || "";
+        }
+        cell.append(message);
+      } else {
+        cell.textContent = value === null || value === undefined || value === "" ? "—" : String(value);
+      }
+      return cell;
+    };
+    const renderRecords = () => {
+      if (!recordBody) return;
+      const query = recordSearch?.value.trim().toLowerCase() || "";
+      const level = recordLevel?.value || "";
+      const source = recordSource?.value || "";
+      const status = recordStatus?.value || "";
+      const filtered = logRecords.filter((row) =>
+        (!query || recordSearchText(row).includes(query))
+        && (!level || row.level === level)
+        && (!source || row.source === source)
+        && (!status || String(row.status_code ?? "") === status)
+        && activeRecordRulesMatch(row)
+      );
+      filtered.sort((left, right) => {
+        const first = left[recordSort];
+        const second = right[recordSort];
+        if (first === null || first === undefined) return second === null || second === undefined ? 0 : 1;
+        if (second === null || second === undefined) return -1;
+        if (typeof first === "number" && typeof second === "number") {
+          return (first - second) * recordSortDirection;
+        }
+        return String(first).localeCompare(String(second), undefined, {numeric: true}) * recordSortDirection;
+      });
+      const fields = [
+        "line_number", "timestamp", "level", "source", "file", "ip", "username",
+        "host", "http_path", "status_code", "message"
+      ];
+      const visible = filtered.slice(0, recordLimit);
+      const rows = visible.map((row) => {
+        const tableRow = document.createElement("tr");
+        tableRow.dataset.lineNumber = String(row.line_number);
+        fields.forEach((field) => tableRow.append(recordCell(row, field)));
+        return tableRow;
+      });
+      if (!rows.length) {
+        const empty = document.createElement("tr");
+        const cell = document.createElement("td");
+        cell.className = "table-empty";
+        cell.colSpan = fields.length;
+        cell.textContent = "No records match these filters.";
+        empty.append(cell);
+        rows.push(empty);
+      }
+      recordBody.replaceChildren(...rows);
+      if (recordCount) {
+        recordCount.textContent = `Showing ${visible.length} of ${filtered.length} matching records in the ${logRecords.length}-record sample (out of ${recordTotal} scanned).`;
+      }
+      if (showMoreRecords) showMoreRecords.hidden = visible.length >= filtered.length;
+    };
+    document.querySelectorAll("#record-table th[data-sort]").forEach((heading) => {
+      heading.querySelector(".sort-control")?.addEventListener("click", () => {
+        const key = heading.dataset.sort;
+        if (key === recordSort) {
+          recordSortDirection *= -1;
+        } else {
+          recordSort = key;
+          recordSortDirection = 1;
+        }
+        document.querySelectorAll("#record-table th[data-sort]").forEach((item) => {
+          item.setAttribute("aria-sort", item === heading
+            ? (recordSortDirection === 1 ? "ascending" : "descending")
+            : "none");
+        });
+        renderRecords();
+      });
+    });
+    [recordSearch, recordLevel, recordSource, recordStatus].forEach((control) => {
+      control?.addEventListener(control === recordSearch ? "input" : "change", () => {
+        recordLimit = 50;
+        renderRecords();
+      });
+    });
+    addRecordRule?.addEventListener("click", createRecordRule);
+    recordFilterLogic?.addEventListener("change", () => {
+      recordLimit = 50;
+      renderRecords();
+    });
+    recordFilterRules?.addEventListener("input", () => {
+      recordLimit = 50;
+      renderRecords();
+    });
+    recordFilterRules?.addEventListener("change", (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLSelectElement) && !(target instanceof HTMLInputElement)) return;
+      if (target instanceof HTMLSelectElement) updateRecordRuleValue(target.closest(".advanced-filter-rule"));
+      recordLimit = 50;
+      renderRecords();
+    });
+    recordFilterRules?.addEventListener("click", (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLButtonElement) || !target.classList.contains("remove-record-rule")) return;
+      target.closest(".advanced-filter-rule")?.remove();
+      recordLimit = 50;
+      renderRecords();
+      addRecordRule?.focus();
+    });
+    resetRecordFilters?.addEventListener("click", () => {
+      if (recordSearch) recordSearch.value = "";
+      if (recordLevel) recordLevel.value = "";
+      if (recordSource) recordSource.value = "";
+      if (recordStatus) recordStatus.value = "";
+      if (recordFilterRules) recordFilterRules.replaceChildren();
+      if (recordFilterLogic) recordFilterLogic.value = "all";
+      recordLimit = 50;
+      renderRecords();
+      recordSearch?.focus();
+    });
+    recordBody?.addEventListener("click", (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLButtonElement) || !target.dataset.pivot) return;
+      const field = target.dataset.pivot;
+      const value = target.textContent || "";
+      if (field === "level" && recordLevel) recordLevel.value = value;
+      else if (field === "source" && recordSource) recordSource.value = value;
+      else if (field === "status_code" && recordStatus) recordStatus.value = value;
+      else if (recordSearch) recordSearch.value = value;
+      recordLimit = 50;
+      renderRecords();
+    });
+    showMoreRecords?.addEventListener("click", () => {
+      recordLimit += 50;
+      renderRecords();
+    });
+    renderRecords();
+
+  </script>
+{% endblock %}

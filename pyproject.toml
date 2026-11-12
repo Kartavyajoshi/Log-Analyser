@@ -4,16 +4,24 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "log-analyser"
-version = "0.1.0"
-description = "A lightweight CLI-based log analyzer for application and security logs"
+version = "1.0.0"
+description = "A local-first Flask and CLI log analyzer for operations and security logs"
 readme = "README.md"
 requires-python = ">=3.10"
 authors = [{ name = "Kartavya Joshi" }]
 license = { text = "MIT" }
-dependencies = []
+dependencies = ["Flask>=3.0,<4.0"]
+
+[project.scripts]
+log-analyser = "log_analyzer.cli:main"
+log-analyser-web = "log_analyzer.web:main"
+log-analyser-gui = "log_analyzer:run_gui"
 
 [tool.setuptools]
 package-dir = { "" = "src" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+log_analyzer = ["templates/**/*.html", "templates/*.html", "static/*.css"]

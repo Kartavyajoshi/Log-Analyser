@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Documentation · Log Analyser{% endblock %}
+{% block content %}
+    <section class="hero" style="margin-bottom:24px">
+      <p class="eyebrow">DOCUMENTATION</p>
+      <h1>How to use Log Analyser</h1>
+      <p class="hero-copy">Everything you need to know about analyzing your logs locally and securely.</p>
+    </section>
+
+    <section class="panel compact-panel" style="margin-bottom:14px">
+      <div class="panel-heading"><div><p class="eyebrow">GETTING STARTED</p><h2>Quick start</h2></div></div>
+      <ol class="summary-points">
+        <li>Go to the <a href="{{ url_for('upload') }}" class="text-link" style="color:var(--blue)">Upload page</a> and select one or more log files.</li>
+        <li>The analyser reads a small sample to detect the log format automatically.</li>
+        <li>Click <strong>Analyze logs</strong> to scan the complete file line by line.</li>
+        <li>Explore the multi-tab report: Overview, Charts, Findings, Records, and Forensics.</li>
+      </ol>
+    </section>
+
+    <section class="panel compact-panel" style="margin-bottom:14px">
+      <div class="panel-heading"><div><p class="eyebrow">SUPPORTED FORMATS</p><h2>Log format support</h2></div></div>
+      <div class="chips">
+        <span class="chip">Apache / Nginx</span>
+        <span class="chip">Linux syslog</span>
+        <span class="chip">OpenSSH</span>
+        <span class="chip">Windows events</span>
+        <span class="chip">Android logcat</span>
+        <span class="chip">JSON lines</span>
+        <span class="chip">macOS system</span>
+        <span class="chip">Hadoop</span>
+        <span class="chip">HDFS</span>
+        <span class="chip">Spark</span>
+        <span class="chip">ZooKeeper</span>
+        <span class="chip">OpenStack</span>
+        <span class="chip">BGL</span>
+        <span class="chip">HPC</span>
+        <span class="chip">HealthApp</span>
+        <span class="chip">Proxifier</span>
+        <span class="chip">Thunderbird</span>
+        <span class="chip">Generic fallback</span>
+        <span class="chip">Custom regex</span>
+      </div>
+      <p class="muted quality-note">If your format is not recognized, the analyser will try generic fallback parsing. You can also build a custom parser from a sample line.</p>
+    </section>
+
+    <section class="panel compact-panel" style="margin-bottom:14px">
+      <div class="panel-heading"><div><p class="eyebrow">REPORT SECTIONS</p><h2>Understanding the report</h2></div></div>
+      <div class="profile-grid">
+        <div>
+          <h3>Overview</h3>
+          <p class="muted" style="font-size:11px;line-height:1.65">Summary statistics, narrative explanation, ingestion quality, and evidence integrity. Also includes report export options (JSON, CSV).</p>
+        </div>
+        <div>
+          <h3>Charts</h3>
+          <p class="muted" style="font-size:11px;line-height:1.65">Visual breakdown of log levels, sources, HTTP statuses, alert severities, and hourly volume timelines with severity swimlanes.</p>
+        </div>
+        <div>
+          <h3>Findings</h3>
+          <p class="muted" style="font-size:11px;line-height:1.65">Prioritized behavioral patterns and line-level alert matches. Each includes severity, confidence, MITRE ATT&CK mappings, and suggested next steps.</p>
+        </div>
+        <div>
+          <h3>Records</h3>
+          <p class="muted" style="font-size:11px;line-height:1.65">Interactive, filterable, sortable table of all parsed log records. Click field values to pivot and filter. Supports advanced multi-condition queries.</p>
+        </div>
+        <div>
+          <h3>Forensics</h3>
+          <p class="muted" style="font-size:11px;line-height:1.65">Extracted indicators of interest, entity timelines, field statistics, cross-reference tables, timeline quality assessment, and IP activity network view.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel compact-panel" style="margin-bottom:14px">
+      <div class="panel-heading"><div><p class="eyebrow">PRIVACY</p><h2>How your data stays private</h2></div></div>
+      <ul class="summary-points">
+        <li>All analysis runs <strong>locally</strong> in this application on your machine.</li>
+        <li>Log file contents are <strong>never uploaded</strong> to any external server or AI service.</li>
+        <li>Reports are stored <strong>in memory only</strong> and are lost when the app restarts.</li>
+        <li>The command-line tool offers the same analysis without any web upload limits.</li>
+      </ul>
+    </section>
+
+    <section class="panel compact-panel">
+      <div class="panel-heading"><div><p class="eyebrow">GLOSSARY</p><h2>Key terms</h2></div></div>
+      <dl class="glossary">
+        <div><dt>Parser coverage</dt><dd>The share of records matched by a named format parser. 100% means the record shapes were recognised, not that every vendor-specific field was decoded.</dd></div>
+        <div><dt>Alert matches</dt><dd>How many individual records matched a detection rule. This counts records, so one problem can produce thousands of matches.</dd></div>
+        <div><dt>Findings</dt><dd>Patterns computed across many records — for example 582 failures from one address. These carry more weight than a single matching line.</dd></div>
+        <div><dt>Confidence</dt><dd>How specific the matching pattern is. It is not a probability that an incident occurred.</dd></div>
+        <div><dt>Risk priority</dt><dd>The highest severity of anything found. LOW means no higher-severity rule matched; it is not proof the system is clean.</dd></div>
+      </dl>
+    </section>
+
+    <footer class="workspace-footer"><span>Log Analyser</span><span>Heuristic findings are leads to investigate, not proof of compromise.</span></footer>
+{% endblock %}

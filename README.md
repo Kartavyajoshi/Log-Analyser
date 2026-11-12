@@ -1,338 +1,344 @@
-"""Advanced desktop interface for Log-Analyser."""
+# Log Analyser
 
-from __future__ import annotations
+A local-first log analysis tool with a Flask dashboard and a command-line interface.
 
-import json
-import tkinter as tk
-from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+It reads web, system, authentication, and distributed-system logs, normalizes them into one
+event model, and then treats **every recognized field as a reportable dimension**. That field
+model is what makes it format-agnostic: any supported log gets per-field statistics,
+cross-reference reports, time series, and drill-down without format-specific report code.
 
-from .analyzer import AnalysisReport, analyze_text
+The reporting approach is inspired by the model Sawmill popularized — per-field top-value
+reports, two-field cross-reference tables, and click-to-filter "zoom" — but this is an
+independent tool, not a Sawmill clone. Sawmill (Flowerfire) was discontinued in 2021; it also
+shipped 1,000+ declarative format descriptors and an incrementally updated database, neither of
+which this project attempts to reproduce. This tool parses in a single streaming pass and keeps
+only bounded aggregates.
 
+## Run the dashboard
 
-class LogAnalyzerApp(tk.Tk):
-    def __init__(self) -> None:
-        super().__init__()
-        self.title("Log-Analyser Pro")
-        self.geometry("1200x760")
-        self.minsize(980, 620)
-        self.current_path: Path | None = None
-        self.report: AnalysisReport | None = None
-        self.live_tail_active = False
-        self._tail_after_id: str | None = None
-        self.dark_mode = True
-        self._build_ui()
-        self._apply_theme()
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e .
+log-analyser-web
+```
 
-    def _build_ui(self) -> None:
-        self.columnconfigure(0, weight=1)
-        self.rowconfigure(1, weight=1)
+Open <http://127.0.0.1:5000>. To run it without installing the console entry point:
 
-        toolbar = ttk.Frame(self, padding=(12, 10, 12, 8))
-        toolbar.grid(row=0, column=0, sticky="ew")
-        toolbar.columnconfigure(4, weight=1)
+```powershell
+python -m log_analyzer.web
+```
 
-        ttk.Button(toolbar, text="Open log file", command=self.open_file).grid(row=0, column=0, padx=(0, 8))
-        ttk.Button(toolbar, text="Analyze", command=self.analyze).grid(row=0, column=1, padx=(0, 8))
-        ttk.Button(toolbar, text="Export JSON", command=self.export_json).grid(row=0, column=2, padx=(0, 8))
-        ttk.Button(toolbar, text="Toggle theme", command=self.toggle_theme).grid(row=0, column=3, padx=(0, 8))
-        self.file_label = ttk.Label(toolbar, text="No file selected")
-        self.file_label.grid(row=0, column=4, sticky="w")
+If port 5000 is already taken (for example by an earlier instance still running), pick another
+with `LOG_ANALYSER_PORT`:
 
-        self.main = ttk.Notebook(self)
-        self.main.grid(row=1, column=0, sticky="nsew", padx=10, pady=(0, 8))
+```powershell
+$env:LOG_ANALYSER_PORT = "5050"; log-analyser-web
+```
 
-        editor_frame = ttk.Frame(self.main, padding=8)
-        editor_frame.grid_columnconfigure(0, weight=1)
-        editor_frame.grid_rowconfigure(0, weight=1)
-        self.input_text = tk.Text(editor_frame, wrap="none", undo=True, height=20)
-        self.input_text.grid(row=0, column=0, sticky="nsew")
-        editor_scroll_y = ttk.Scrollbar(editor_frame, orient="vertical", command=self.input_text.yview)
-        editor_scroll_y.grid(row=0, column=1, sticky="ns")
-        editor_scroll_x = ttk.Scrollbar(editor_frame, orient="horizontal", command=self.input_text.xview)
-        editor_scroll_x.grid(row=1, column=0, sticky="ew")
-        self.input_text.configure(yscrollcommand=editor_scroll_y.set, xscrollcommand=editor_scroll_x.set)
-        self.main.add(editor_frame, text="Editor")
+The bind address is intentionally fixed to `127.0.0.1` and is not configurable, so the dashboard
+is reachable only from this machine. Upload one or more files (up to 20 at a time); they are
+analyzed together, and every record is attributed to the file it came from so that "line 1"
+is never ambiguous.
 
-        dashboard_frame = ttk.Frame(self.main, padding=10)
-        dashboard_frame.grid_columnconfigure(0, weight=1)
-        dashboard_frame.grid_rowconfigure(1, weight=1)
+## Command-line use
 
-        stat_frame = ttk.Frame(dashboard_frame)
-        stat_frame.grid(row=0, column=0, sticky="ew", pady=(0, 10))
-        for idx in range(5):
-            stat_frame.grid_columnconfigure(idx, weight=1)
+```powershell
+log-analyser .\server.log
+log-analyser .\access.log .\access.log.1 .\error.log   # several files, one report
+log-analyser .\server.log --json                       # full report to stdout
+log-analyser .\server.log --fields 5                   # top 5 values for every field
+log-analyser .\server.log --limit 20                   # more findings in text output
+python -m log_analyzer .\server.log
+```
 
-        self.stat_total = ttk.Label(stat_frame, text="0\nTotal lines", font=("Segoe UI", 11, "bold"), anchor="center")
-        self.stat_total.grid(row=0, column=0, sticky="nsew", padx=5, pady=3)
-        self.stat_events = ttk.Label(stat_frame, text="0\nSuspicious", font=("Segoe UI", 11, "bold"), anchor="center")
-        self.stat_events.grid(row=0, column=1, sticky="nsew", padx=5, pady=3)
-        self.stat_ips = ttk.Label(stat_frame, text="0\nUnique IPs", font=("Segoe UI", 11, "bold"), anchor="center")
-        self.stat_ips.grid(row=0, column=2, sticky="nsew", padx=5, pady=3)
-        self.stat_levels = ttk.Label(stat_frame, text="0\nLevels", font=("Segoe UI", 11, "bold"), anchor="center")
-        self.stat_levels.grid(row=0, column=3, sticky="nsew", padx=5, pady=3)
-        self.stat_top = ttk.Label(stat_frame, text="N/A\nTop error", font=("Segoe UI", 11, "bold"), anchor="center")
-        self.stat_top.grid(row=0, column=4, sticky="nsew", padx=5, pady=3)
+The CLI streams files from disk and has **no application-level size cap** (available memory,
+disk, and runtime still apply). `--fields` prints the same field statistics the dashboard shows,
+and the text report also lists cross-reference summaries.
 
-        control_frame = ttk.Frame(dashboard_frame)
-        control_frame.grid(row=1, column=0, sticky="ew", pady=(0, 8))
-        ttk.Label(control_frame, text="Search alerts").grid(row=0, column=0, padx=(0, 6), sticky="w")
-        self.search_var = tk.StringVar()
-        self.search_entry = ttk.Entry(control_frame, textvariable=self.search_var)
-        self.search_entry.grid(row=0, column=1, sticky="ew", padx=(0, 8))
-        self.search_entry.bind("<Return>", lambda _event: self.apply_filter())
-        ttk.Button(control_frame, text="Filter", command=self.apply_filter).grid(row=0, column=2, padx=(0, 8))
-        ttk.Button(control_frame, text="Clear", command=self.clear_filter).grid(row=0, column=3)
-        control_frame.grid_columnconfigure(1, weight=1)
+## Desktop GUI
 
-        chart_frame = ttk.LabelFrame(dashboard_frame, text="Level distribution")
-        chart_frame.grid(row=2, column=0, sticky="nsew", pady=(0, 10))
-        chart_frame.grid_columnconfigure(0, weight=1)
-        chart_frame.grid_rowconfigure(0, weight=1)
-        self.chart_canvas = tk.Canvas(chart_frame, height=180, background="#1f1f1f")
-        self.chart_canvas.grid(row=0, column=0, sticky="nsew", padx=8, pady=8)
+```powershell
+log-analyser-gui
+```
 
-        table_frame = ttk.LabelFrame(dashboard_frame, text="Suspicious events")
-        table_frame.grid(row=3, column=0, sticky="nsew")
-        self.alert_table = ttk.Treeview(table_frame, columns=("line", "level", "message", "ip"), show="headings")
-        self.alert_table.heading("line", text="Line")
-        self.alert_table.heading("level", text="Level")
-        self.alert_table.heading("message", text="Message")
-        self.alert_table.heading("ip", text="IP")
-        self.alert_table.column("line", width=70, anchor="center")
-        self.alert_table.column("level", width=90, anchor="center")
-        self.alert_table.column("message", width=500)
-        self.alert_table.column("ip", width=120)
-        self.alert_table.grid(row=0, column=0, sticky="nsew", padx=8, pady=8)
-        table_scroll = ttk.Scrollbar(table_frame, orient="vertical", command=self.alert_table.yview)
-        table_scroll.grid(row=0, column=1, sticky="ns")
-        self.alert_table.configure(yscrollcommand=table_scroll.set)
-        table_frame.grid_columnconfigure(0, weight=1)
-        table_frame.grid_rowconfigure(0, weight=1)
+Opens a Tkinter desktop window with dark/light theme toggle, live chart rendering, and an alert
+table. Open a log file or paste log content, then click **Analyze** to get a full report without
+a web server.
 
-        self.main.add(dashboard_frame, text="Dashboard")
+## Supported formats
 
-        report_frame = ttk.Frame(self.main, padding=8)
-        report_frame.grid_columnconfigure(0, weight=1)
-        report_frame.grid_rowconfigure(0, weight=1)
-        self.result_text = tk.Text(report_frame, wrap="none", state="disabled")
-        self.result_text.grid(row=0, column=0, sticky="nsew")
-        report_scroll_y = ttk.Scrollbar(report_frame, orient="vertical", command=self.result_text.yview)
-        report_scroll_y.grid(row=0, column=1, sticky="ns")
-        report_scroll_x = ttk.Scrollbar(report_frame, orient="horizontal", command=self.result_text.xview)
-        report_scroll_x.grid(row=1, column=0, sticky="ew")
-        self.result_text.configure(yscrollcommand=report_scroll_y.set, xscrollcommand=report_scroll_x.set)
-        self.main.add(report_frame, text="Report")
+Recognized automatically from record shape: Apache/Nginx access logs, Apache error logs, Linux
+syslog, OpenSSH authentication logs, macOS system logs, Windows CBS/event-style logs, Android
+logcat, JSON lines, Hadoop, HDFS, Spark, ZooKeeper, OpenStack, BGL, HPC, HealthApp, Proxifier,
+and Thunderbird.
 
-        self.status = ttk.Label(self, text="Open a log file or paste log content, then choose Analyze.", relief="sunken", anchor="w")
-        self.status.grid(row=2, column=0, sticky="ew")
+When sampled records are not recognized, the dashboard offers a local format wizard: choose a
+known parser, keep generic parsing, or review a generated named-field regex built from a
+selected sample line. The generated pattern is validated against its own sample and then applied
+only to lines no built-in parser recognizes.
 
-    def _apply_theme(self) -> None:
-        if self.dark_mode:
-            bg = "#101418"
-            fg = "#e6eaf0"
-            panel = "#1a222b"
-            accent = "#2b7fff"
-            danger = "#f55151"
-            warning = "#ffb000"
-            success = "#30c48d"
-            text = "#e6eaf0"
-            canvas_bg = "#1d252d"
-        else:
-            bg = "#f5f7fb"
-            fg = "#1e2430"
-            panel = "#ffffff"
-            accent = "#2b7fff"
-            danger = "#d92d20"
-            warning = "#d97706"
-            success = "#0f9f6e"
-            text = "#1e2430"
-            canvas_bg = "#edf2f7"
+Recognition is best-effort. Format recognition does not mean every vendor-specific field was
+decoded: a field is only populated when its shape is unambiguous, and the parser coverage and
+field statistics shown in the report tell you what was actually extracted. Unrecognized
+non-empty lines are still retained as generic records and are still checked by the security
+rules.
 
-        self.configure(bg=bg)
-        for widget in self.winfo_children():
-            try:
-                widget.configure(bg=bg)
-            except Exception:
-                pass
-        self.input_text.configure(bg=panel, fg=text, insertbackground=text)
-        self.result_text.configure(bg=panel, fg=text, insertbackground=text)
-        self.chart_canvas.configure(background=canvas_bg)
-        for child in [self.stat_total, self.stat_events, self.stat_ips, self.stat_levels, self.stat_top]:
-            child.configure(background=panel, foreground=fg)
-        self.file_label.configure(foreground=fg)
-        self.status.configure(background=panel, foreground=fg)
+## The normalized event model
 
-        self.alert_table.tag_configure("danger", background="#5c1f1f", foreground="#f5d1d1")
-        self.alert_table.tag_configure("warn", background="#4d3b12", foreground="#f7e2a0")
-        self.alert_table.tag_configure("info", background="#173b31", foreground="#d3f7eb")
+Each record is normalized to: line number, source file, timestamp, severity level, parser
+source, message, host, process/service, username, source address, HTTP method, path and status,
+plus format-specific extras (for example ZooKeeper thread, Hadoop thread, Android pid/tid, HDFS
+block id, HPC event, HealthApp session, BGL subcomponent, Apache protocol/bytes/referrer/
+user-agent).
 
-    def toggle_theme(self) -> None:
-        self.dark_mode = not self.dark_mode
-        self._apply_theme()
+Timestamps that omit a timezone are bucketed by their logged wall-clock value, not converted.
+Values logged as epoch seconds (HPC) are interpreted as UTC, and that assumption is stated in
+the report rather than hidden. Timestamps without a year (syslog, Android logcat) are preserved
+as text but are deliberately **not** placed on the time axis.
 
-    def open_file(self) -> None:
-        filename = filedialog.askopenfilename(
-            title="Select a log file",
-            filetypes=[("Log files", "*.log *.txt *.out *.*"), ("All files", "*")],
-        )
-        if not filename:
-            return
-        try:
-            path = Path(filename)
-            content = path.read_text(encoding="utf-8", errors="replace")
-            self.input_text.delete("1.0", tk.END)
-            self.input_text.insert("1.0", content)
-            self.current_path = path
-            self.file_label.configure(text=str(path))
-            self.status.configure(text=f"Loaded {path.name}")
-            self.main.select(0)
-        except OSError as exc:
-            messagebox.showerror("Could not open file", str(exc))
+## Field statistics
 
-    def analyze(self) -> None:
-        content = self.input_text.get("1.0", tk.END).strip()
-        if not content:
-            messagebox.showwarning("No log data", "Open a log file or paste log content first.")
-            return
-        self.report = analyze_text(content)
-        self._update_dashboard()
-        self._set_result(self._format_report(self.report))
-        self.status.configure(
-            text=f"Analyzed {self.report.total_lines} lines and found {len(self.report.suspicious_events)} suspicious events."
-        )
-        self.main.select(1)
+For every field that appears in the input, the report shows the most frequent values with counts
+and shares, plus exact **present**, **missing**, and **distinct** counts over the whole input.
+This is the universal part: adding a parser automatically adds its fields to these reports.
 
-    def _update_dashboard(self) -> None:
-        if self.report is None:
-            return
+Bounded and honest about it:
 
-        self.stat_total.configure(text=f"{self.report.total_lines}\nTotal lines")
-        self.stat_events.configure(text=f"{len(self.report.suspicious_events)}\nSuspicious")
-        self.stat_ips.configure(text=f"{len(self.report.unique_ips)}\nUnique IPs")
-        self.stat_levels.configure(text=f"{len(self.report.levels)}\nLevels")
-        self.stat_top.configure(text=f"{self.report.top_errors[0][0][:12] if self.report.top_errors else 'N/A'}\nTop error")
+- the top values listed per field are capped (10 by default, at most 100 via `--fields`);
+- if a field has more distinct values than the 10,000-value tracking cap, its distinct count is
+  flagged as a **minimum** rather than reported as exact;
+- present and missing counts, and the "outside the shown top values" remainder, stay exact
+  because they are counted, not sampled.
 
-        self._draw_chart(self.report.levels)
-        self._populate_alert_table(self.report.suspicious_events)
+## Cross-reference reports
 
-    def _draw_chart(self, level_map: dict[str, int]) -> None:
-        self.chart_canvas.delete("all")
-        if not level_map:
-            self.chart_canvas.create_text(180, 90, text="No level data", fill="#dfe6f5")
-            return
+Two fields are tabulated against each other as a matrix (rows × columns with row, column, and
+grand totals). Tracked pairs are address × severity, address × status, username × severity,
+host × severity, parser × severity, HTTP method × status, and process × severity; pairs with no
+usable data are omitted rather than rendered empty.
 
-        max_value = max(level_map.values()) or 1
-        width = 700
-        height = 170
-        margin_left = 30
-        margin_right = 22
-        margin_top = 20
-        margin_bottom = 24
-        cols = len(level_map)
-        bar_gap = 18
-        bar_width = max(34, (width - margin_left - margin_right - (cols - 1) * bar_gap) // cols)
+Totals are exact. To bound memory, each matrix keeps up to 40 row values and 20 column values,
+and the remainder is grouped into `(other)` rather than dropped. Records missing either field
+are excluded and counted explicitly, so a matrix never silently overstates coverage.
 
-        x_start = margin_left
-        for idx, (label, value) in enumerate(sorted(level_map.items())):
-            bar_height = (value / max_value) * (height - margin_top - margin_bottom)
-            x0 = x_start + idx * (bar_width + bar_gap)
-            y0 = height - margin_bottom
-            y1 = y0 - bar_height
-            fill = {
-                "INFO": "#40c4ff",
-                "WARNING": "#ffc857",
-                "ERROR": "#ff6b6b",
-                "CRITICAL": "#cb2d3e",
-                "DEBUG": "#7ae582",
-                "TRACE": "#9f7aea",
-            }.get(label.upper(), "#7aa2ff")
-            self.chart_canvas.create_rectangle(x0, y0, x0 + bar_width, y1, fill=fill, outline="")
-            self.chart_canvas.create_text(x0 + bar_width / 2, y0 + 14, text=f"{label[:4]}", fill="#dfe6f5")
-            self.chart_canvas.create_text(x0 + bar_width / 2, y1 - 10, text=str(value), fill="#dfe6f5")
+## Reading the result
 
-    def _populate_alert_table(self, alerts: list[dict[str, object]]) -> None:
-        for row in self.alert_table.get_children():
-            self.alert_table.delete(row)
+The report opens with **What this log shows**: a plain-language reading built from the counts, so
+the numbers arrive with their meaning attached. It answers the obvious questions directly — what
+was scanned and as which format, what time range the records cover (or why no timeline could be
+built at all), how much of it is errors, who the traffic concentrates on, and what the detections
+actually amount to.
 
-        for alert in alerts:
-            level = str(alert.get("level", "INFO")).upper()
-            tag = "danger" if "ERROR" in level or "CRITICAL" in level else "warn" if "WARNING" in level else "info"
-            self.alert_table.insert(
-                "",
-                tk.END,
-                values=(
-                    alert.get("line_number", "-"),
-                    level,
-                    str(alert.get("message", ""))[:180],
-                    alert.get("ip") or "-",
-                ),
-                tags=(tag,),
-            )
+Then **Start here** ranks at most three things worth looking at, one entry per rule, most severe
+first, each with why it matched and what to do next. A rule that fires 1,381 times is one pattern
+to investigate, not 1,381 separate items, so the triage shows the busiest instance rather than
+whichever was counted first.
 
-    def apply_filter(self) -> None:
-        if self.report is None:
-            return
-        query = self.search_var.get().strip().lower()
-        if not query:
-            self._populate_alert_table(self.report.suspicious_events)
-            return
+Two collapsible panels keep the rest honest: **Limits that apply to this result** lists only the
+caveats that actually apply to this run (generic parsing, capped evidence, no usable timestamps,
+out-of-order time), and **How to read these numbers** defines each metric including what it does
+*not* mean. Parser coverage of 100% means the record shapes were recognised — not that every
+vendor field was decoded. Confidence describes pattern specificity, not the likelihood of an
+incident.
 
-        filtered = [
-            alert for alert in self.report.suspicious_events
-            if query in str(alert.get("message", "")).lower() or query in str(alert.get("ip") or "").lower()
-        ]
-        self._populate_alert_table(filtered)
+## Security findings
 
-    def clear_filter(self) -> None:
-        self.search_var.set("")
-        if self.report is not None:
-            self._populate_alert_table(self.report.suspicious_events)
+Detections live in `rules.py` as data, each with a severity, a category, a rationale, a
+confidence, and a suggested investigation step. Categories are shown on every finding so a
+reviewer can see what kind of activity is being described.
 
-    def export_json(self) -> None:
-        if self.report is None:
-            messagebox.showwarning("Nothing to export", "Analyze a log before exporting a report.")
-            return
-        filename = filedialog.asksaveasfilename(
-            title="Export analysis report",
-            defaultextension=".json",
-            filetypes=[("JSON files", "*.json"), ("All files", "*")],
-        )
-        if not filename:
-            return
-        try:
-            Path(filename).write_text(self.report.to_json() + "\n", encoding="utf-8")
-            self.status.configure(text=f"Report exported to {filename}")
-        except OSError as exc:
-            messagebox.showerror("Could not export report", str(exc))
+**Web application attacks** — SQL injection and XSS payloads, path traversal and sensitive-file
+probes, server-side template injection, command injection, unusual HTTP methods, and requests
+for paths that commonly hold credentials (`/.env`, `/.git/config`, `id_rsa`, `wp-config.php`).
 
-    @staticmethod
-    def _format_report(report: AnalysisReport) -> str:
-        output = {
-            "summary": {
-                "total_lines": report.total_lines,
-                "parsed_entries": report.parsed_entries,
-                "unique_ips": len(report.unique_ips),
-                "suspicious_events": len(report.suspicious_events),
-            },
-            "levels": report.levels,
-            "status_codes": report.status_codes,
-            "unique_ips": report.unique_ips,
-            "suspicious_events": report.suspicious_events,
-            "top_errors": [
-                {"message": message, "count": count}
-                for message, count in report.top_errors
-            ],
-        }
-        return json.dumps(output, indent=2)
+**Credential access** — cloud instance metadata access is reported in two tiers, because the
+same string means different things depending on who logged it: addressing the metadata
+*address* (`169.254.169.254` or a provider hostname) is HIGH, while a bare metadata *path*
+(`/latest/meta-data/`) is MEDIUM, since the metadata service's own access log contains those
+paths as normal traffic. Also credential-dumping tooling and artifacts (LSASS dumps, SAM/NTDS
+copies, reads of `/etc/shadow`), and a successful login that follows repeated failures.
 
-    def _set_result(self, value: str) -> None:
-        self.result_text.configure(state="normal")
-        self.result_text.delete("1.0", tk.END)
-        self.result_text.insert("1.0", value)
-        self.result_text.configure(state="disabled")
+**Anti-forensics and defense evasion** — event or audit log clearing (`wevtutil cl`,
+`Clear-EventLog`, Windows 1102/104), audit-policy tampering (`auditpol`, 4719), security
+controls being stopped or disabled (real-time protection, `auditd`, SELinux, the host firewall),
+command-history and log-file deletion or wiping (`history -c`, truncation, `shred`, `sdelete`),
+shadow copy and backup-catalog deletion, and timestamp-modification tooling.
 
+**Impact, persistence, execution and C2** — backup destruction, scheduled-task and service
+persistence, webshell indicators, suspicious script and LOLBin execution, and reverse-shell or
+download-cradle patterns.
 
-def run_gui() -> None:
-    app = LogAnalyzerApp()
-    app.mainloop()
+**Correlation** then looks across the input rather than at single lines: repeated authentication
+failures, a successful login after those failures, HTTP 404 path scanning, HTTP 401 credential
+guessing, error bursts, and clusters where several *different* defense-evasion or
+credential-access mechanisms appear together. A single suspicious line and a correlated pattern
+are always reported differently, and a rule match is never labeled malicious on its own.
+
+### MITRE ATT&CK policy
+
+Mappings are attached **only where the matched evidence supports the technique**, and every
+mapping carries a one-line justification that is shown in the report. A rule that matches a
+keyword without establishing a technique — `malware-or-exploit`, `access-control`,
+`suspicious-http-method` — deliberately carries **no** mapping. Threshold-based correlations are
+mapped where the pattern is the technique (repeated failures to `T1110` Brute Force; a
+successful login after them also to `T1078` Valid Accounts), not merely because they look
+suspicious.
+
+### Confidence, not certainty
+
+Confidence describes **how specific the matching pattern is**, not how likely an incident is:
+`high` for a distinct tool name, artifact, or explicit log message; `medium` for a specific
+command shape that also has legitimate administrative uses; `low` for wording that needs
+corroboration. An alert marked high confidence means the string is rarely produced by accident,
+not that malicious activity definitely occurred.
+
+## Forensic analysis
+
+Beyond detection, the report carries the artifacts an investigation needs.
+
+**Evidence integrity.** The SHA-256 and byte count of every input are computed over the exact
+bytes read, while streaming, and recorded in the report along with the analysis window.
+Recomputing the digest over the same file reproduces the value, so a report can be tied to a
+specific artifact. It is a digest, not a signature: it shows what was analyzed, not that the
+original was untampered.
+
+**Indicators of interest.** Addresses, domain names, URLs, e-mail addresses, MD5/SHA-1/SHA-256
+hashes, Windows and Unix file paths, registry keys, and user agents are extracted from record
+text, ranked by frequency, and shown with first and last line numbers. These are **strings that
+look like indicators** — not confirmed malicious infrastructure, and not proof of contact. Domain
+matching uses a finite list of common TLDs, so an unusual TLD is a miss rather than a
+false positive.
+
+**Entity timelines.** First and last observation of every address, account and host, with the
+line numbers and timestamps. Triage usually starts with "when did this first appear", and a
+first-seen near the end of the input is worth a look.
+
+**Timeline quality.** How far the reconstructed timeline can be trusted: records whose timestamp
+moves backwards relative to a preceding record (possible merged sources, a clock change, or
+edited logs), the largest gap between consecutive records, and the number of gaps over an hour.
+Unexplained gaps are reported as **evidence-quality** findings at LOW severity, because a quiet
+period, a restarted collector and deliberately removed records are indistinguishable from inside
+a single file. These findings never raise the risk rating — they describe the evidence, not an
+intrusion.
+
+## Exports
+
+The report page exports four downloads, generated **in your browser** from the data the page
+already renders, so nothing is uploaded to produce them:
+
+- **Report (JSON)** — the complete report: summary, exact aggregates, findings, alerts, field
+  statistics, cross-references, and every truncation flag.
+- **Findings & alerts (CSV)** — one row per finding and per line alert, including severity,
+  rule, line, file, time, address, user, host, process, and recommended step.
+- **Field statistics (CSV)** — every field's top values plus the cross-reference grid.
+- **Log records (CSV)** — the bounded interactive record sample.
+
+CSV exports begin with `#` metadata lines recording what was scanned and whether evidence was
+capped, so an exported file keeps the same caveats as the report it came from. Values are quoted
+per RFC 4180. JSON is the authoritative export because it carries exact totals alongside the caps.
+
+## Limits and evidence caps
+
+Counts and aggregates are exact. Detailed evidence is capped so a large file cannot exhaust
+memory; the report always states when a cap applied.
+
+| Item | Cap |
+| --- | --- |
+| Lines scanned | none |
+| Evidence rows retained per field value | 10,000 distinct values |
+| Line alerts stored as evidence | 5,000 |
+| Prioritized findings | 1,000 |
+| Interactive record sample | 1,000 records |
+| IP activity rows / stored unique addresses | 500 / 5,000 |
+| Time buckets (hourly, most recent) | 72 |
+| User, host, process values tracked | 10,000 each |
+| Cross-reference matrix rows × columns | 40 × 20 |
+| Indicator values retained per kind | 2,000 |
+| Entities tracked for first/last seen | 10,000 per kind |
+| Message preview in record table | 500 characters |
+| Message / evidence preview in alerts | 2,000 characters |
+| Detection and indicator scan window per line | 8,192 characters |
+
+**Robustness.** Uploaded logs are untrusted input, and a scan must not be derailed by one bad
+record. Lines longer than the scan window are matched only on their first 8,192 characters, and
+the count of affected lines is reported rather than hidden. Lines containing a NUL byte are
+counted and flagged as likely binary. Non-string and `bytes` input is tolerated. Hostile-but-valid
+JSON — an integer literal past the integer-conversion limit, or deeply nested arrays — falls back
+to text parsing instead of raising, which previously aborted the entire analysis on a single line.
+
+**Web upload cap:** 256 MiB by default, configurable with the `LOG_ANALYSER_MAX_UPLOAD_BYTES`
+environment variable (`0` disables it). Past the cap the app returns a clear message rather than
+failing obscurely. This is an application-level limit chosen for a local tool; it is not a
+statement about any hosting platform. Local analysis via the CLI has no app-level cap.
+
+Analysis is a single streaming pass and retains only bounded aggregates. Measured on the
+development machine, peak memory was flat as input grew (a 4× larger input used the same peak).
+Throughput is roughly **1,500–3,000 records per second** depending on the machine and the
+records; a synthetic 1,000-line-per-second-class workload is dominated by the detection rules,
+which run every pattern over every line. If you need more throughput, the rules are the place to
+optimize.
+
+## Privacy
+
+Analysis runs entirely on this machine. Log contents are not sent to any external service, AI
+model, or third party, and there is no telemetry. Uploaded files are streamed and are not saved
+by the app; uploaded content is not written to disk by the application.
+
+## Detection limitations
+
+This is explainable local heuristic analysis. It is not an LLM, a trained detection model, a
+threat-intelligence feed, or a substitute for a SIEM.
+
+- Rules can produce false positives and will miss novel or obfuscated attacks.
+- A LOW risk rating means no higher-severity configured rule matched; it is **not** proof that a
+  system is healthy or uncompromised.
+- A generic-fallback record was scanned for indicators, but its vendor-specific structure was
+  not understood, so its fields may be incomplete.
+- Encoding is handled with replacement characters rather than failing, so a
+  `U+FFFD` count is an encoding warning, not proof that the source was corrupt.
+- Validate any finding against surrounding events and your own environment before acting.
+- **Extracted indicators are strings, not intelligence.** A URL or address in a log line shows
+  what was written there, not that it was contacted, resolved, or is malicious.
+- **Anti-forensic detections identify the mechanism, not the actor.** `history -c`, clearing an
+  event log, and stopping a security service all appear in legitimate maintenance and installer
+  activity. The defense-evasion cluster finding exists precisely because one such action is weak
+  evidence; even a cluster is a lead.
+- **Evidence-quality findings are not attack indicators.** Out-of-order timestamps and continuity
+  gaps are reported so the timeline's limits are visible. They never raise the risk rating.
+- **Confidence is about pattern specificity, not likelihood.** A high-confidence match means the
+  string is rarely accidental, not that an intrusion occurred.
+- **The integrity digest is not a signature.** It shows which bytes were analyzed; it does not
+  prove the source file was untampered when it was collected.
+
+## Deployment
+
+The intended target is your own machine, and the app is configured for that: it binds to
+`127.0.0.1` and ships no platform-specific deployment configuration. For a shared or long-running
+local deployment, put a production WSGI server such as Waitress or Gunicorn in front of
+`create_app()` rather than using the development server.
+
+Hosted/serverless platforms are a poor fit for this tool as written, and the project does not
+claim otherwise: they impose their own request-body and execution-time limits, which vary by
+platform and plan and are outside this application's control. The app-level 256 MiB cap above
+says nothing about what any given host will accept. If you deploy to one, verify that platform's
+current request-size, execution-time, and filesystem constraints first, lower
+`LOG_ANALYSER_MAX_UPLOAD_BYTES` to fit within them, and expect large streaming scans to be cut
+short by execution-time limits. Keep secrets out of source control: the app needs none — the
+session key is generated at startup.
+
+## Development
+
+```powershell
+python -m unittest discover -s tests
+```
+
+The suite covers parsers and field extraction, the rule catalog and its invariants (unique ids,
+valid categories and severities, and every MITRE mapping justified), anti-forensics and
+defense-evasion detections, the statistics and cross-reference engine and its caps, indicator
+extraction and its cheap gates, entity timelines, timeline-quality signals, evidence-integrity
+digests, the plain-language narrative and triage, robustness against hostile input, template data
+integrity, streaming and exact totals, bounded memory and evidence behaviour, multi-file
+attribution, upload validation, HTML escaping, report rendering, and exports. The sample log
+collection in `sample_log_files-master` is used as regression data and is useful for manual
+checks.

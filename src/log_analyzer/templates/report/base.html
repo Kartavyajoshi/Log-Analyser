@@ -1,0 +1,80 @@
+{% from "_icons.html" import source_icon, ui_icon with context %}
+{% extends "base.html" %}
+{% block title %}{{ filename }} · Log Analyser{% endblock %}
+{% block topbar_right %}
+<a class="text-link new-analysis-link" href="{{ url_for('upload') }}">＋ New analysis</a>
+<a class="text-link" href="{{ url_for('docs') }}">Docs</a>
+{% endblock %}
+{% block shell_class %} report-shell{% endblock %}
+{% block content %}
+    <nav class="portal-breadcrumb" aria-label="Portal navigation">
+      <a href="{{ url_for('index') }}" class="breadcrumb-item">{{ ui_icon('file', 13) }} Home</a>
+      <span class="breadcrumb-sep" aria-hidden="true">/</span>
+      <span class="breadcrumb-item breadcrumb-file" title="{{ filename }}">{{ filename }}</span>
+      <span class="breadcrumb-sep" aria-hidden="true">/</span>
+      <span class="breadcrumb-item breadcrumb-active">{{ active_tab|capitalize }}</span>
+    </nav>
+
+    <section class="report-heading" id="overview">
+      {% set primary = (report.sources.items()|sort(attribute='1')|last)[0] if report.sources else 'generic' %}
+      <div class="report-title">
+        <span class="report-source-icon" title="Primary detected format: {{ primary }}">{{ source_icon(primary, 26) }}</span>
+        <div>
+          <p class="eyebrow">ANALYSIS OVERVIEW · {{ primary|upper }} FORMAT</p>
+          <h1>{{ filename }}{% if filenames|length > 1 %} <span class="heading-more">+ {{ filenames|length - 1 }} more</span>{% endif %}</h1>
+          <p class="muted">Full input scanned · {{ report.summary.total_lines }} lines · {{ report.timestamped_entries }} timestamped records{% if report.analysis_completed_at %} · analyzed {{ report.analysis_completed_at }}{% endif %}</p>
+        </div>
+      </div>
+      <div class="report-status"><span class="status-dot" aria-hidden="true"></span>Analysis complete<span class="risk risk-{{ report.summary.risk_level|lower }}"><span class="risk-dot" aria-hidden="true"></span>{{ report.summary.risk_level }} PRIORITY</span></div>
+    </section>
+
+    <nav class="report-nav" aria-label="Report sections">
+      <a href="{{ url_for('report_overview', report_id=report_id) }}" class="{% if active_tab == 'overview' %}report-tab-active{% endif %}">{{ ui_icon('clipboard', 14) }} Overview</a>
+      <a href="{{ url_for('report_charts', report_id=report_id) }}" class="{% if active_tab == 'charts' %}report-tab-active{% endif %}">{{ ui_icon('chart', 14) }} Analytics &amp; Charts</a>
+      <a href="{{ url_for('report_findings', report_id=report_id) }}" class="{% if active_tab == 'findings' %}report-tab-active{% endif %}">{{ ui_icon('shield', 14) }} Threat Findings &amp; Alerts{% if report.summary.suspicious_events %} <span class="tab-count">{{ report.summary.suspicious_events }}</span>{% endif %}</a>
+      <a href="{{ url_for('report_records', report_id=report_id) }}" class="{% if active_tab == 'records' %}report-tab-active{% endif %}">{{ ui_icon('list', 14) }} Log Records Explorer <span class="tab-count tab-count-neutral">{{ report.summary.parsed_entries }}</span></a>
+      <a href="{{ url_for('report_forensics', report_id=report_id) }}" class="{% if active_tab == 'forensics' %}report-tab-active{% endif %}">{{ ui_icon('search', 14) }} Forensics &amp; Network</a>
+      <a href="{{ url_for('report_full', report_id=report_id) }}" class="{% if active_tab == 'all' %}report-tab-active{% endif %}">{{ ui_icon('link', 14) }} Full Dashboard</a>
+    </nav>
+
+    <section class="stats-grid analytical-kpi-grid" aria-label="Analytical metrics">
+      <article class="stat kpi-card">
+        <span>{{ ui_icon('list', 13) }}LINES SCANNED</span>
+        <strong>{{ "{:,}".format(report.summary.total_lines) }}</strong>
+        <span class="kpi-meta">{{ report.summary.parsed_entries }} parsed · {{ report.summary.blank_lines }} blank</span>
+      </article>
+      <article class="stat kpi-card">
+        <span>{{ ui_icon('chart', 13) }}PARSER COVERAGE</span>
+        <strong>{{ report.summary.parsed_percent }}<small>%</small></strong>
+        <div class="kpi-progress"><span class="kpi-progress-bar" style="width: {{ report.summary.parsed_percent }}%"></span></div>
+      </article>
+      <article class="stat kpi-card kpi-threat-{{ report.summary.risk_level|lower }}">
+        <span>{{ ui_icon('shield', 13) }}ALERT MATCHES</span>
+        <strong>{{ report.summary.suspicious_events }}</strong>
+        <span class="kpi-meta">{% if report.summary.total_lines %}{{ (report.summary.suspicious_events / report.summary.total_lines * 100)|round(1) }}% match rate{% else %}0%{% endif %}</span>
+      </article>
+      <article class="stat kpi-card">
+        <span>{{ ui_icon('alert', 13) }}ERROR / WARNING</span>
+        <strong>{{ report.summary.warning_error_entries }}</strong>
+        <span class="kpi-meta">{% if report.summary.total_lines %}{{ (report.summary.warning_error_entries / report.summary.total_lines * 100)|round(1) }}% anomaly rate{% else %}0%{% endif %}</span>
+      </article>
+      <article class="stat kpi-card">
+        <span>{{ ui_icon('eye', 13) }}UNIQUE IPS</span>
+        <strong>{{ report.summary.unique_ips }}</strong>
+        <span class="kpi-meta">{{ report.sources|length }} format source(s)</span>
+      </article>
+    </section>
+
+    {% block report_content %}{% endblock %}
+
+    <p class="disclaimer">
+      {% if report.summary.risk_level == "LOW" %}
+        A LOW risk rating means no higher-severity configured rule matched; it does not mean the system is secure.
+      {% else %}
+        Risk levels prioritize review and are based on configured heuristics; they do not confirm a security incident.
+      {% endif %}
+    </p>
+{% endblock %}
+{% block scripts %}
+{% block report_scripts %}{% endblock %}
+{% endblock %}

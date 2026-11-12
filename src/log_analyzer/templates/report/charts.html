@@ -1,0 +1,172 @@
+{% extends "report/base.html" %}
+{% set primary = (report.sources.items()|sort(attribute='1')|last)[0] if report.sources else 'generic' %}
+{% block report_content %}
+    <section class="panel compact-panel chart-section" id="charts">
+      <div class="panel-heading"><div><p class="eyebrow">VISUAL OVERVIEW</p><h2>Activity charts</h2></div><span class="muted">Full-file totals · time views show up to 72 recent hours</span></div>
+      <div class="chart-grid">
+        {% set recognized_count = report.summary.recognized_entries %}
+        {% set generic_count = report.summary.generic_entries %}
+        {% set blank_count = report.summary.blank_lines %}
+        {% if report.summary.total_lines %}
+        <article class="chart-card parse-breakdown">
+          <h3>Input parsing breakdown</h3>
+          <div class="stacked-track" role="img" aria-label="Recognized {{ recognized_count }}, generic fallback {{ generic_count }}, blank {{ blank_count }}">
+            {% if recognized_count %}<span class="stacked-segment recognized-segment" style="width: {{ (recognized_count / report.summary.total_lines * 100)|round(2) }}%"></span>{% endif %}
+            {% if generic_count %}<span class="stacked-segment generic-segment" style="width: {{ (generic_count / report.summary.total_lines * 100)|round(2) }}%"></span>{% endif %}
+            {% if blank_count %}<span class="stacked-segment blank-segment" style="width: {{ (blank_count / report.summary.total_lines * 100)|round(2) }}%"></span>{% endif %}
+          </div>
+          <div class="stacked-legend">
+            <span><i class="legend-swatch recognized-segment"></i>Recognized <b>{{ recognized_count }}</b></span>
+            <span><i class="legend-swatch generic-segment"></i>Generic <b>{{ generic_count }}</b></span>
+            <span><i class="legend-swatch blank-segment"></i>Blank <b>{{ blank_count }}</b></span>
+          </div>
+          <p class="muted quality-note">Segments represent shares of all scanned lines.</p>
+        </article>
+        {% endif %}
+        {% if report.alert_severities %}
+        {% set alert_total = namespace(value=0) %}
+        {% for count in report.alert_severities.values() %}{% set alert_total.value = alert_total.value + count %}{% endfor %}
+        <article class="chart-card composition-card">
+          <h3>Alert severity mix <span class="chart-total">{{ alert_total.value }} matches</span></h3>
+          <div class="stacked-track" role="img" aria-label="Alert matches by severity">
+            {% for severity in ["CRITICAL", "HIGH", "MEDIUM", "LOW"] %}
+              {% set count = report.alert_severities.get(severity, 0) %}
+              {% if count %}<span class="stacked-segment alert-{{ severity|lower }}-segment" style="width: {{ (count / alert_total.value * 100)|round(2) }}%"></span>{% endif %}
+            {% endfor %}
+          </div>
+          <div class="stacked-legend">
+            {% for severity in ["CRITICAL", "HIGH", "MEDIUM", "LOW"] %}
+              {% set count = report.alert_severities.get(severity, 0) %}
+              {% if count %}<span><i class="legend-swatch alert-{{ severity|lower }}-segment"></i>{{ severity }} <b>{{ count }}</b></span>{% endif %}
+            {% endfor %}
+          </div>
+          <p class="muted quality-note">Counts are rule matches; they are not confirmed incidents.</p>
+        </article>
+        {% endif %}
+        {% if report.http_status_classes %}
+        {% set response_total = namespace(value=0) %}
+        {% for count in report.http_status_classes.values() %}{% set response_total.value = response_total.value + count %}{% endfor %}
+        <article class="chart-card composition-card">
+          <h3>HTTP response mix <span class="chart-total">{{ response_total.value }} responses</span></h3>
+          <div class="stacked-track" role="img" aria-label="HTTP response status classes">
+            {% for status_class in ["2xx", "3xx", "4xx", "5xx"] %}
+              {% set count = report.http_status_classes.get(status_class, 0) %}
+              {% if count %}<span class="stacked-segment response-{{ status_class }}-segment" style="width: {{ (count / response_total.value * 100)|round(2) }}%"></span>{% endif %}
+            {% endfor %}
+          </div>
+          <div class="stacked-legend">
+            {% for status_class in ["2xx", "3xx", "4xx", "5xx"] %}
+              {% set count = report.http_status_classes.get(status_class, 0) %}
+              {% if count %}<span><i class="legend-swatch response-{{ status_class }}-segment"></i>{{ status_class }} <b>{{ count }}</b></span>{% endif %}
+            {% endfor %}
+          </div>
+          <p class="muted quality-note">Response classes use recognized HTTP status fields only.</p>
+        </article>
+        {% endif %}
+        {% for chart in [
+          {"title": "Log levels", "data": report.levels, "unit": "records"},
+          {"title": "Log sources", "data": report.sources, "unit": "records"},
+          {"title": "HTTP responses", "data": report.status_codes, "unit": "records"},
+          {"title": "HTTP methods", "data": report.http_methods, "unit": "records"},
+          {"title": "HTTP status classes", "data": report.http_status_classes, "unit": "records"},
+          {"title": "Security alert severity", "data": report.alert_severities, "unit": "matches"},
+          {"title": "Most frequent alert rules", "data": report.alert_rules, "unit": "matches"}
+        ] %}
+          {% if chart.data %}
+          {% set chart_max = chart.data.values()|max %}
+          {% set chart_total = namespace(value=0) %}
+          {% for count in chart.data.values() %}{% set chart_total.value = chart_total.value + count %}{% endfor %}
+          <article class="chart-card">
+            <h3>{{ chart.title }} <span class="chart-total">{{ chart_total.value }} {{ chart.unit }}</span></h3>
+            {% for label, count in chart.data.items() %}
+            <div class="bar-row">
+              <span class="bar-label">{{ label }}</span>
+              <div class="bar-track" role="img" aria-label="{{ label }}: {{ count }}">
+                <span class="bar-fill" style="width: {{ (count / chart_max * 100)|round|int }}%"></span>
+              </div>
+              <span class="bar-value">{{ count }} <small>{{ (count / chart_total.value * 100)|round(1) }}%</small></span>
+            </div>
+            {% endfor %}
+          </article>
+          {% endif %}
+        {% endfor %}
+      </div>
+      <div class="chart-grid entity-charts">
+        {% for chart in [
+          {"title": "Most active source IPs", "rows": report.ip_activity, "name": "ip", "count": "events"},
+          {"title": "Most common users", "rows": report.top_users, "name": "name", "count": "count"},
+          {"title": "Most common hosts", "rows": report.top_hosts, "name": "name", "count": "count"},
+          {"title": "Most common processes", "rows": report.top_processes, "name": "name", "count": "count"},
+          {"title": "Most frequent errors", "rows": report.top_errors, "name": "message", "count": "count"}
+        ] %}
+          {% if chart.rows %}
+          {% set chart_max = chart.rows|map(attribute=chart.count)|max %}
+          <article class="chart-card">
+            <h3>{{ chart.title }}</h3>
+            {% for row in chart.rows %}
+            {% set label = row[chart.name] %}
+            {% set count = row[chart.count] %}
+            <div class="bar-row">
+              <span class="bar-label" title="{{ label }}">{{ label }}</span>
+              <div class="bar-track" role="img" aria-label="{{ label }}: {{ count }}">
+                <span class="bar-fill" style="width: {{ (count / chart_max * 100)|round|int }}%"></span>
+              </div>
+              <span class="bar-value">{{ count }}</span>
+            </div>
+            {% endfor %}
+          </article>
+          {% endif %}
+        {% endfor %}
+      </div>
+      {% if report.entity_tracking_truncated %}
+      <p class="muted quality-note">Unique user/host/process tracking reached its 10,000-value safety cap. Listed rankings reflect tracked values only; log and alert totals remain exact.</p>
+      {% endif %}
+      {% if report.time_buckets %}
+      <article class="chart-card timeline-chart">
+        <h3>Log volume over time <span class="muted">· parseable timestamps, hourly</span></h3>
+        {% set time_max = report.time_buckets.values()|max %}
+        {% set time_rows = report.time_buckets.items()|list %}
+        <div class="timeline">
+        {% for bucket, count in time_rows[-72:] %}
+          <div class="timeline-column" title="{{ bucket }}: {{ count }} records">
+            <span class="timeline-count">{{ count }}</span>
+            <span class="timeline-bar" style="height: {{ (count / time_max * 100)|round|int }}%"></span>
+            <span class="timeline-label">{{ bucket }}</span>
+          </div>
+          {% endfor %}
+        </div>
+      </article>
+      {% if report.level_timeline %}
+      {% set timeline_rows = report.time_buckets.items()|list %}
+      {% set visible_buckets = timeline_rows[-72:] %}
+      {% set timeline_levels = ["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG", "TRACE"] %}
+      <article class="chart-card timeline-chart swimlane-card">
+        <div class="swimlane-heading"><div><h3>Log activity by severity</h3><p class="muted">Hourly swimlane · each cell shows records in that hour and level</p></div></div>
+        <div class="swimlane-scroll" role="region" aria-label="Hourly log activity by severity" tabindex="0">
+          <div class="swimlane-axis" style="--bucket-count: {{ visible_buckets|length }}">
+            <span class="swimlane-axis-label">Level</span>
+            {% for bucket, count in visible_buckets %}<span title="{{ bucket }}">{{ bucket[5:] }}</span>{% endfor %}
+          </div>
+          {% for level in timeline_levels %}
+          {% set lane_max = namespace(value=0) %}
+          {% for bucket, count in visible_buckets %}
+            {% set lane_count = report.level_timeline.get(bucket, {}).get(level, 0) %}
+            {% if lane_count > lane_max.value %}{% set lane_max.value = lane_count %}{% endif %}
+          {% endfor %}
+          {% if lane_max.value %}
+          <div class="swimlane-row swimlane-{{ level|lower }}" style="--bucket-count: {{ visible_buckets|length }}">
+            <span class="swimlane-level">{{ level }}</span>
+            {% for bucket, count in visible_buckets %}
+              {% set lane_count = report.level_timeline.get(bucket, {}).get(level, 0) %}
+              <span class="swimlane-cell{% if lane_count %} has-events{% endif %}" title="{{ bucket }} · {{ level }}: {{ lane_count }}" aria-label="{{ bucket }} {{ level }}: {{ lane_count }}" style="--cell-strength: {{ (0.2 + (lane_count / lane_max.value * 0.8)) if lane_count else 0 }}"></span>
+            {% endfor %}
+          </div>
+          {% endif %}
+          {% endfor %}
+        </div>
+        {% if report.time_buckets_truncated %}<p class="muted quality-note">Timeline is limited to the 72 most recent distinct hourly buckets. Scanned and timestamp totals remain exact.</p>{% endif %}
+      </article>
+      {% endif %}
+      {% endif %}
+    </section>
+{% endblock %}

@@ -1,0 +1,213 @@
+{% extends "report/base.html" %}
+{% set primary = (report.sources.items()|sort(attribute='1')|last)[0] if report.sources else 'generic' %}
+{% block report_content %}
+    {% if report.forensics.indicators.kinds %}
+    <section class="panel compact-panel indicators-panel" id="indicators">
+      <div class="panel-heading">
+        <div><p class="eyebrow">INDICATORS OF INTEREST</p><h2>Extracted indicators</h2>
+          <p class="muted">Addresses, names, paths and hashes that appear in the record text. These are strings that <em>look like</em> indicators — not confirmed malicious infrastructure, and not proof of contact.</p>
+        </div>
+        <span class="muted">{{ report.forensics.indicators.distinct_total }} distinct across {{ report.forensics.indicators.kind_count }} kind(s)</span>
+      </div>
+      <div class="indicator-groups">
+        {% for group in report.forensics.indicators.kinds %}
+        <article class="indicator-card">
+          <h3>{{ group.label }} <span class="chart-total">{{ group.distinct }} distinct · {{ group.occurrences }} occurrence(s)</span></h3>
+          <div class="chips">
+            {% for item in group["values"] %}
+            <span class="indicator-chip" title="first seen line {{ item.first_line }}, last seen line {{ item.last_line }}">
+              <code class="mono">{{ item.value }}</code>
+              {% if item.count > 1 %}<b>{{ item.count }}&times;</b>{% endif %}
+            </span>
+            {% endfor %}
+          </div>
+          {% if group.values_truncated %}<p class="muted quality-note">Showing the {{ group["values"]|length }} most frequent of {{ group.distinct }} distinct values.</p>{% endif %}
+          {% if group.distinct_capped %}<p class="muted quality-note">This kind reached its {{ report.forensics.indicators.max_per_kind }}-value tracking cap; {{ group.untracked_occurrences }} further occurrence(s) were counted but not retained.</p>{% endif %}
+        </article>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+
+    {% if report.forensics.entities.groups %}
+    <section class="panel compact-panel" id="entities">
+      <div class="panel-heading">
+        <div><p class="eyebrow">FORENSIC TRIAGE</p><h2>Entity timelines</h2>
+          <p class="muted">First and last time each address, account and host appears. The window matters more than any single record: a first-seen near the end of the log is worth a look.</p>
+        </div>
+        <span class="muted">{{ report.forensics.entities.distinct_total }} distinct entities</span>
+      </div>
+      {% for group in report.forensics.entities.groups %}
+      <article class="crosstab">
+        <h3>{{ group.label }} <span class="chart-total">{{ group.distinct }} distinct</span></h3>
+        <div class="table-wrap">
+          <table class="report-table entity-table">
+            <caption class="visually-hidden">First and last observation of each {{ group.label|lower }}</caption>
+            <thead><tr>
+              <th scope="col">Value</th><th scope="col">Events</th>
+              <th scope="col">First seen</th><th scope="col">Last seen</th>
+              {% if report.input_files|length > 1 %}<th scope="col">File</th>{% endif %}
+            </tr></thead>
+            <tbody>
+            {% for entity in group.entities %}
+              <tr>
+                <th scope="row"><code class="mono">{{ entity.value }}</code></th>
+                <td class="stats-number">{{ entity.occurrences }}</td>
+                <td>{% if entity.first_timestamp %}<span class="mono">{{ entity.first_timestamp }}</span>{% endif %}<span class="line-ref">line {{ entity.first_line }}</span></td>
+                <td>{% if entity.last_timestamp %}<span class="mono">{{ entity.last_timestamp }}</span>{% endif %}<span class="line-ref">line {{ entity.last_line }}</span></td>
+                {% if report.input_files|length > 1 %}<td>{{ entity.first_file or '—' }}{% if entity.last_file and entity.last_file != entity.first_file %} → {{ entity.last_file }}{% endif %}</td>{% endif %}
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% if group.entities_truncated %}<p class="muted quality-note">Showing the {{ group.entities|length }} most active of {{ group.distinct }} distinct values.</p>{% endif %}
+      </article>
+      {% endfor %}
+      {% if report.forensics.entities.capped %}<p class="muted quality-note">Entity tracking reached its {{ report.forensics.entities.max_entities }}-value cap, so some values are not listed.</p>{% endif %}
+    </section>
+    {% endif %}
+
+    {% if report.forensics.timeline_quality.parsed_timestamps %}
+    <section class="panel compact-panel" id="timeline-quality">
+      <div class="panel-heading">
+        <div><p class="eyebrow">EVIDENCE QUALITY</p><h2>Timeline quality</h2>
+          <p class="muted">How far the reconstructed timeline can be trusted. These describe the evidence, not an intrusion, and never raise the risk rating.</p>
+        </div>
+        <span class="muted">{{ report.forensics.timeline_quality.parsed_timestamps }} records with a usable timestamp</span>
+      </div>
+      <div class="quality-grid">
+        <div class="quality-item">
+          <span class="quality-label">{{ ui_icon('clock', 14) }}Observed window</span>
+          <strong>{{ report.forensics.timeline_quality.span_start or '—' }}</strong>
+          <span class="muted">to {{ report.forensics.timeline_quality.span_end or '—' }}</span>
+        </div>
+        <div class="quality-item">
+          <span class="quality-label">{{ ui_icon('chart', 14) }}Largest gap between records</span>
+          <strong>{{ (report.forensics.timeline_quality.largest_gap_seconds / 3600)|round(1) }} h</strong>
+          <span class="muted">{{ report.forensics.timeline_quality.gaps_over_threshold }} gap(s) over {{ (report.forensics.timeline_quality.gap_threshold_seconds / 3600)|round(0)|int }} h</span>
+        </div>
+        <div class="quality-item">
+          <span class="quality-label">{{ ui_icon('alert', 14) }}Out-of-order records</span>
+          <strong>{{ report.forensics.timeline_quality.out_of_order }}</strong>
+          <span class="muted">timestamped earlier than a preceding record</span>
+        </div>
+      </div>
+      {% if report.forensics.timeline_quality.largest_gap_from %}
+      <p class="muted quality-note">Largest gap runs from {{ report.forensics.timeline_quality.largest_gap_from }} to {{ report.forensics.timeline_quality.largest_gap_to }}. A quiet period, a restarted collector and removed records all look identical from inside one file — an unexplained gap is a window where activity cannot be assessed from this input alone.</p>
+      {% endif %}
+      {% if report.forensics.timeline_quality.out_of_order_examples %}
+      <ul class="quality-examples">
+        {% for example in report.forensics.timeline_quality.out_of_order_examples %}
+        <li>{{ example.file or 'input' }} line {{ example.line_number }}: <span class="mono">{{ example.timestamp }}</span> follows <span class="mono">{{ example.previous_timestamp }}</span></li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </section>
+    {% endif %}
+
+    {% if report.statistics.fields.fields %}
+    <section class="panel compact-panel" id="statistics">
+      <div class="panel-heading">
+        <div><p class="eyebrow">UNIVERSAL FIELD REPORTS</p><h2>Field statistics</h2>
+          <p class="muted">Every recognized field is a reportable dimension, so any supported format produces statistics without a format-specific report. Present, missing and event counts cover the whole input; only the listed top values are limited.</p>
+        </div>
+        <span class="muted">{{ report.statistics.fields.observed_events }} records · top {{ report.statistics.fields.top_n }} values per field</span>
+      </div>
+      <div class="table-wrap">
+        <table class="report-table stats-table">
+          <caption class="visually-hidden">Top values, present, missing and distinct counts per normalized field</caption>
+          <thead><tr>
+            <th scope="col">Field</th>
+            <th scope="col">Most frequent values</th>
+            <th scope="col">Present</th>
+            <th scope="col">Missing</th>
+            <th scope="col">Distinct</th>
+          </tr></thead>
+          <tbody>
+          {% for field in report.statistics.fields.fields %}
+            <tr>
+              <th scope="row"><strong>{{ field.label }}</strong><span class="field-id">{{ field.field }}</span></th>
+              <td>
+                {% if field.top %}
+                <ul class="top-values">
+                  {% for row in field.top %}
+                  <li>
+                    <span class="top-value-bar" style="--share: {{ row.percent }}%" aria-hidden="true"></span>
+                    <span class="top-value-text" title="{{ row.value }}">{{ row.value }}</span>
+                    <span class="top-value-count">{{ row.count }} <small>{{ row.percent }}%</small></span>
+                  </li>
+                  {% endfor %}
+                </ul>
+                {% if field.other_count %}<p class="muted quality-note">{{ field.other_count }} shown-in-total record(s) fall outside these top values.</p>{% endif %}
+                {% else %}<span class="muted">No values</span>{% endif %}
+              </td>
+              <td class="stats-number">{{ field.present }}</td>
+              <td class="stats-number">{{ field.missing }}</td>
+              <td class="stats-number">{{ field.distinct }}{% if field.distinct_is_minimum %}<span class="cap-flag" title="The distinct-value tracking cap was reached, so this is a minimum">min</span>{% endif %}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if report.statistics.fields.any_truncated %}
+      <p class="muted quality-note">At least one field has more distinct values than the {{ report.statistics.fields.max_tracked_distinct }}-value tracking cap. Present and missing counts stay exact; a distinct count flagged “min” is a lower bound, and values beyond the cap are counted but not listed.</p>
+      {% endif %}
+      {% if report.entity_tracking_truncated %}
+      <p class="muted quality-note">User, host, and process rankings reached their 10,000-value tracking cap. Listed rankings reflect tracked values only; log and alert totals remain exact.</p>
+      {% endif %}
+    </section>
+    {% endif %}
+
+    {% if report.statistics.crosstabs %}
+    <section class="panel compact-panel" id="cross-reference">
+      <div class="panel-heading">
+        <div><p class="eyebrow">CORRELATION</p><h2>Cross-reference reports</h2>
+          <p class="muted">Two fields compared across the whole input. Row and column totals stay exact even when long tails are grouped into “(other)”.</p>
+        </div>
+        <span class="muted">{{ report.statistics.crosstab_pair_count }} of {{ report.statistics.crosstab_pairs_evaluated }} tracked field pairs had usable data</span>
+      </div>
+      {% for cross in report.statistics.crosstabs %}
+      <article class="crosstab">
+        <h3>{{ cross.row_label }} × {{ cross.col_label }}</h3>
+        <p class="muted">{{ cross.grand_total }} event(s) carried both fields{% if cross.skipped_missing %}; {{ cross.skipped_missing }} record(s) lacked at least one and are excluded{% endif %}.</p>
+        <div class="table-wrap">
+          <table class="report-table crosstab-table">
+            <caption class="visually-hidden">{{ cross.row_label }} by {{ cross.col_label }}</caption>
+            <thead><tr><th scope="col">{{ cross.row_label }}</th>{% for col in cross.cols %}<th scope="col">{{ col }}</th>{% endfor %}<th scope="col">Total</th></tr></thead>
+            <tbody>
+            {% for row in cross.rows %}
+              <tr>
+                <th scope="row">{{ row.value }}</th>
+                {% for cell in row.cells %}<td class="stats-number{% if not cell %} cell-empty{% endif %}">{{ cell }}</td>{% endfor %}
+                <td class="stats-number"><b>{{ row.total }}</b> <small>{{ row.percent }}%</small></td>
+              </tr>
+            {% endfor %}
+              <tr class="crosstab-total">
+                <th scope="row">Total</th>
+                {% for total in cross.col_totals %}<td class="stats-number">{{ total }}</td>{% endfor %}
+                <td class="stats-number"><b>{{ cross.grand_total }}</b></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        {% if cross.rows_truncated or cross.cols_truncated %}<p class="muted quality-note">This matrix keeps up to 40 row values and 20 column values; the remainder is grouped under “(other)” so that totals stay exact.</p>{% endif %}
+      </article>
+      {% endfor %}
+    </section>
+    {% endif %}
+    {% if report.ip_activity %}
+    <section class="panel compact-panel" id="network">
+      <div class="panel-heading"><div><p class="eyebrow">NETWORK CONTEXT</p><h2>IP activity</h2></div></div>
+      <div class="table-wrap"><table><thead><tr><th>IP ADDRESS</th><th>LOG EVENTS</th><th>ALERT MATCHES</th><th>LINE ALERT RATE</th></tr></thead>
+        <tbody>{% for activity in report.ip_activity %}{% set alert_rate = activity.suspicious_events / activity.events * 100 if activity.events else 0 %}
+          <tr><td class="mono">{{ activity.ip }}</td><td>{{ activity.events }}</td><td>{{ activity.suspicious_events }}</td>
+            <td><div class="rate-cell"><span class="rate-track" role="img" aria-label="{{ alert_rate|round(1) }} percent of this IP's events matched a line-level rule"><span style="width: {{ alert_rate|round(1) }}%"></span></span><span class="rate-value">{{ alert_rate|round(1) }}%</span></div></td>
+          </tr>{% endfor %}</tbody>
+      </table></div>
+      <p class="muted quality-note">Line-alert rate is the share of this IP’s observed log events matching a configured rule. It is not a probability of malicious activity.</p>
+      {% if report.ip_activity_truncated %}<p class="muted">Showing the 500 most active addresses. The full unique-IP count and event counts are exact.</p>{% endif %}
+      {% if report.unique_ips_truncated %}<p class="muted">The report contains the first 5,000 unique IPs; the exact distinct-address count is {{ report.unique_ip_count }}.</p>{% endif %}
+    </section>
+    {% endif %}
+{% endblock %}

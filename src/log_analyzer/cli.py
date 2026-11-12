@@ -1,222 +1,113 @@
-import re
-from collections import Counter
+from __future__ import annotations
+
+import argparse
 from pathlib import Path
-from typing import Iterable
 
-from .models import AnalysisReport, LogEntry
-
-SUSPICIOUS_PATTERNS = [
-    "failed login",
-    "login failed",
-    "unauthorized",
-    "permission denied",
-    "denied",
-    "traceback",
-    "exception",
-    "critical error",
-    "panic",
-    "timeout",
-    "segmentation fault",
-    "authentication failed",
-    "access denied",
-    "invalid request",
-    "internal server error",
-    "fatal",
-    "sql injection",
-    "xss",
-    "sandbox escape",
-    "network unreachable",
-    "resource exhausted",
-    "tampering",
-]
-
-LOG_LEVELS = ("CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG", "TRACE")
-IP_PATTERN = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
+from .analyzer import analyze_log_files
 
 
-def _normalize_level(raw_level: str | None) -> str:
-    if raw_level is None:
-        return "INFO"
-    upper = raw_level.strip().upper()
-    for level in LOG_LEVELS:
-        if upper == level:
-            return level
-    if "CRITICAL" in upper:
-        return "CRITICAL"
-    if "ERROR" in upper:
-        return "ERROR"
-    if "WARNING" in upper:
-        return "WARNING"
-    if "DEBUG" in upper:
-        return "DEBUG"
-    if "TRACE" in upper:
-        return "TRACE"
-    return "INFO"
-
-
-def _extract_apache_nginx_entry(line: str, line_number: int) -> LogEntry | None:
-    match = re.search(
-        r'(?P<ip>\d{1,3}(?:\.\d{1,3}){3})\s+\S+\s+\S+\s+\[(?P<timestamp>[^\]]+)\]\s+"(?P<method>[A-Z]+)\s+(?P<path>[^\"]+)\s+(?P<protocol>[^"]+)"\s+(?P<status>\d{3})\s+(?P<size>\S+)',
-        line,
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Analyze application, system and security logs.",
     )
-    if not match:
-        return None
-
-    message = f"{match.group('method')} {match.group('path')} -> {match.group('status')}"
-    status_code = int(match.group('status'))
-    level = "ERROR" if status_code >= 500 else "WARNING" if status_code >= 400 else "INFO"
-    return LogEntry(
-        line_number=line_number,
-        raw=line,
-        level=level,
-        message=message,
-        source="web",
-        status_code=status_code,
-        ip=match.group("ip"),
-        timestamp=match.group("timestamp"),
+    parser.add_argument(
+        "paths",
+        type=Path,
+        nargs="+",
+        metavar="PATH",
+        help="One or more log files to inspect",
     )
-
-
-def _extract_standard_entry(line: str, line_number: int) -> LogEntry | None:
-    match = re.search(
-        r'(?P<timestamp>\d{4}-\d{2}-\d{2}[T ][\d:.+-]+Z?)\s+(?P<level>[A-Z]+)\s+(?P<message>.*)',
-        line,
+    parser.add_argument("--json", action="store_true", help="Emit the full report as JSON")
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=10,
+        help="Maximum findings to show in text output",
     )
-    if not match:
-        return None
-
-    level = _normalize_level(match.group("level"))
-    message = match.group("message").strip()
-    ip = None
-    if match := IP_PATTERN.search(message):
-        ip = match.group(0)
-
-    return LogEntry(
-        line_number=line_number,
-        raw=line,
-        level=level,
-        message=message,
-        source="generic",
-        ip=ip,
-        timestamp=match.group("timestamp"),
+    parser.add_argument(
+        "--fields",
+        type=int,
+        default=0,
+        metavar="N",
+        help="Show the top N values for every recognized field (0 disables)",
     )
+    args = parser.parse_args()
+    if args.limit < 0:
+        parser.error("--limit must be zero or greater")
+    if args.fields < 0:
+        parser.error("--fields must be zero or greater")
 
+    try:
+        report = analyze_log_files(args.paths)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+    if args.json:
+        print(report.to_json())
+        return 0
 
-def _extract_system_entry(line: str, line_number: int) -> LogEntry | None:
-    match = re.search(
-        r'(?P<timestamp>[A-Za-z]{3}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2})\s+(?P<host>\S+)\s+(?P<process>\S+)\s+(?P<level>[A-Z]+):\s+(?P<message>.*)',
-        line,
-    )
-    if not match:
-        return None
-
-    level = _normalize_level(match.group("level"))
-    message = match.group("message").strip()
-    ip = None
-    if match_ip := IP_PATTERN.search(message):
-        ip = match_ip.group(0)
-
-    return LogEntry(
-        line_number=line_number,
-        raw=line,
-        level=level,
-        message=message,
-        source="system",
-        ip=ip,
-        timestamp=match.group("timestamp"),
-    )
-
-
-def parse_log_line(line: str, line_number: int) -> LogEntry | None:
-    if not line or not line.strip():
-        return None
-
-    candidate = line.strip()
-    parsers = [
-        _extract_apache_nginx_entry,
-        _extract_standard_entry,
-        _extract_system_entry,
-    ]
-    for parser in parsers:
-        entry = parser(candidate, line_number)
-        if entry is not None:
-            return entry
-
-    # Fallback: detect a generic level keyword in the line.
-    upper = candidate.upper()
-    for level_name in LOG_LEVELS:
-        if level_name in upper:
-            return LogEntry(
-                line_number=line_number,
-                raw=candidate,
-                level=_normalize_level(level_name),
-                message=candidate,
-                source="generic",
-                ip=None,
-                timestamp=None,
+    print("Log analysis summary")
+    print("====================")
+    if report.input_files:
+        print(
+            "Files: "
+            + ", ".join(
+                f"{name} ({count})"
+                for name, count in zip(report.input_files, report.input_file_records)
             )
-
-    return LogEntry(
-        line_number=line_number,
-        raw=candidate,
-        level="INFO",
-        message=candidate,
-        source="generic",
-        ip=None,
-        timestamp=None,
-    )
-
-
-def _build_suspicious_events(entries: Iterable[LogEntry]) -> list[dict[str, object]]:
-    suspicious = []
-    for entry in entries:
-        line = entry.message.lower()
-        if any(pattern in line for pattern in SUSPICIOUS_PATTERNS):
-            suspicious.append(
-                {
-                    "line_number": entry.line_number,
-                    "level": entry.level,
-                    "message": entry.message,
-                    "ip": entry.ip,
-                }
+        )
+    print(f"Risk level: {report.risk_level}")
+    print(f"Lines: {report.total_lines}  |  Parsed entries: {report.parsed_entries}")
+    print(f"Sources: {', '.join(f'{name} ({count})' for name, count in sorted(report.sources.items())) or 'none'}")
+    print(f"Unique IPs: {report.unique_ip_count}  |  Suspicious events: {report.suspicious_event_count}")
+    if report.findings:
+        print("\nFindings:")
+        for finding in report.findings[: args.limit]:
+            location = f" [line {finding['line_number']}]" if "line_number" in finding else ""
+            source = f" ({finding['ip']})" if finding.get("ip") else ""
+            print(
+                f"- {finding['severity']}: {finding['title']}{location}{source}"
+                f" - {finding['message']}"
             )
-    return suspicious
+            print(f"  Recommended action: {finding['recommendation']}")
+    if report.levels:
+        print("\nLog levels:")
+        for level, count in sorted(report.levels.items()):
+            print(f"- {level}: {count}")
+    if report.status_codes:
+        print("\nHTTP status codes:")
+        for status, count in sorted(report.status_codes.items()):
+            print(f"- {status}: {count}")
+    if report.top_errors:
+        print("\nMost frequent errors:")
+        for message, count in report.top_errors[: args.limit]:
+            print(f"- {count}x {message}")
+    if args.fields:
+        print(f"\nField statistics (top {args.fields} values per field):")
+        for field in report.statistics.get("fields", {}).get("fields", []):
+            if not field["present"]:
+                continue
+            print(
+                f"- {field['label']} [{field['field']}]: {field['present']} present, "
+                f"{field['missing']} missing, {field['distinct']} distinct"
+                + (" (distinct count is a minimum)" if field["distinct_is_minimum"] else "")
+            )
+            for row in field["top"][: args.fields]:
+                print(f"    {row['count']:>8}  {row['percent']:>6}%  {row['value'][:120]}")
+    if report.statistics.get("crosstabs"):
+        print("\nCross-reference reports:")
+        for cross in report.statistics["crosstabs"]:
+            print(
+                f"- {cross['row_label']} x {cross['col_label']}: "
+                f"{cross['grand_total']} events"
+                + (
+                    f" ({cross['skipped_missing']} records lacked one of the fields)"
+                    if cross["skipped_missing"]
+                    else ""
+                )
+            )
+            print(f"    columns: {', '.join(str(col) for col in cross['cols'][:8])}")
+    return 0
 
 
-def analyze_text(text: str) -> AnalysisReport:
-    entries: list[LogEntry] = []
-    total_lines = 0
-    for line_number, raw_line in enumerate(text.splitlines(), start=1):
-        total_lines += 1
-        entry = parse_log_line(raw_line, line_number)
-        if entry is not None:
-            entries.append(entry)
-
-    levels = Counter(entry.level for entry in entries)
-    status_codes = Counter(str(entry.status_code) for entry in entries if entry.status_code is not None)
-    unique_ips = sorted({entry.ip for entry in entries if entry.ip})
-    suspicious_events = _build_suspicious_events(entries)
-
-    error_messages = Counter(
-        entry.message.strip() for entry in entries if entry.level in {"ERROR", "CRITICAL", "WARNING"}
-    )
-    top_errors = error_messages.most_common(10)
-
-    return AnalysisReport(
-        total_lines=total_lines,
-        parsed_entries=len(entries),
-        levels=dict(levels),
-        status_codes=dict(status_codes),
-        unique_ips=unique_ips,
-        suspicious_events=suspicious_events,
-        top_errors=list(top_errors),
-    )
-
-
-def analyze_log_file(path: str | Path) -> AnalysisReport:
-    file_path = Path(path)
-    if not file_path.exists():
-        raise FileNotFoundError(f"Log file does not exist: {path}")
-
-    text = file_path.read_text(encoding="utf-8", errors="replace")
-    return analyze_text(text)
+if __name__ == "__main__":
+    raise SystemExit(main())

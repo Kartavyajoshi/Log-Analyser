@@ -1,8 +1,1 @@
-from .analyzer import AnalysisReport, analyze_log_file, analyze_text
-
-__all__ = ["AnalysisReport", "analyze_log_file", "analyze_text"]
-__version__ = "0.2.0"
-
-from .gui import run_gui
-
-__all__ += ["run_gui"]
+Flask>=3.0,<4.0

@@ -1,0 +1,1374 @@
+{% from "_icons.html" import source_icon, ui_icon with context %}
+{% macro mitre_badges(items, compact=false) %}
+  {% if items %}
+  <ul class="mitre-list{% if compact %} mitre-compact{% endif %}">
+    {% for item in items %}
+    <li>
+      <span class="mitre-id">{{ item.technique }}</span>
+      <span class="mitre-name">{{ item.name }}</span>
+      {% if not compact %}<span class="mitre-why">{{ item.justification }}</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+{% endmacro %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Log analysis | Log Analyser</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark" aria-hidden="true">L</span><span>Log Analyser <small>WORKSPACE</small></span></a>
+    <nav class="topbar-links">
+      <a class="text-link" href="{{ url_for('index') }}">Home</a>
+      <a class="text-link new-analysis-link" href="{{ url_for('upload') }}">＋ New analysis</a>
+      <a class="text-link" href="{{ url_for('docs') }}">Docs</a>
+    </nav>
+  </header>
+  <main class="shell report-shell">
+    <section class="report-heading" id="overview">
+      {% set primary = (report.sources.items()|sort(attribute='1')|last)[0] if report.sources else 'generic' %}
+      <div class="report-title">
+        <span class="report-source-icon" title="Primary detected format: {{ primary }}">{{ source_icon(primary, 26) }}</span>
+        <div>
+          <p class="eyebrow">ANALYSIS OVERVIEW · {{ primary|upper }} FORMAT</p>
+          <h1>{{ filename }}{% if filenames|length > 1 %} <span class="heading-more">+ {{ filenames|length - 1 }} more</span>{% endif %}</h1>
+          <p class="muted">Full input scanned · {{ report.summary.total_lines }} lines · {{ report.timestamped_entries }} timestamped records{% if report.analysis_completed_at %} · analyzed {{ report.analysis_completed_at }}{% endif %}</p>
+        </div>
+      </div>
+      <div class="report-status"><span class="status-dot" aria-hidden="true"></span>Analysis complete<span class="risk risk-{{ report.summary.risk_level|lower }}"><span class="risk-dot" aria-hidden="true"></span>{{ report.summary.risk_level }} PRIORITY</span></div>
+    </section>
+    {% if report_id %}
+    <nav class="report-nav report-tab-bar" aria-label="Report views">
+      <a href="{{ url_for('report_full', report_id=report_id) }}" class="report-tab-active">{{ ui_icon('link', 14) }} Full Dashboard</a>
+      <a href="{{ url_for('report_overview', report_id=report_id) }}">{{ ui_icon('clipboard', 14) }} Overview</a>
+      <a href="{{ url_for('report_charts', report_id=report_id) }}">{{ ui_icon('chart', 14) }} Analytics &amp; Charts</a>
+      <a href="{{ url_for('report_findings', report_id=report_id) }}">{{ ui_icon('shield', 14) }} Threat Findings &amp; Alerts{% if report.summary.suspicious_events %} <span class="tab-count">{{ report.summary.suspicious_events }}</span>{% endif %}</a>
+      <a href="{{ url_for('report_records', report_id=report_id) }}">{{ ui_icon('list', 14) }} Log Records Explorer</a>
+      <a href="{{ url_for('report_forensics', report_id=report_id) }}">{{ ui_icon('search', 14) }} Forensics &amp; Network</a>
+    </nav>
+    {% endif %}
+    {% if report.narrative %}
+    <section class="panel narrative-panel" id="narrative">
+      <p class="eyebrow">WHAT THIS LOG SHOWS</p>
+      <p class="narrative-headline">{{ report.narrative.headline }}</p>
+      <dl class="narrative-list">
+        {% for item in report.narrative.sentences %}
+        <div class="narrative-row"><dt>{{ item.label }}</dt><dd>{{ item.text }}</dd></div>
+        {% endfor %}
+      </dl>
+
+      {% if report.narrative.triage %}
+      <div class="triage">
+        <h3>Start here</h3>
+        <ol class="triage-list">
+          {% for item in report.narrative.triage %}
+          <li class="triage-item triage-{{ item.severity|lower }}">
+            <div class="triage-head">
+              <span class="triage-rank" aria-hidden="true">{{ item.rank }}</span>
+              <span class="severity severity-{{ item.severity|lower }}">{{ item.severity }}</span>
+              <strong>{{ item.title }}</strong>
+              {% if item.count %}<span class="line-pill">{{ item.count }} event(s)</span>{% endif %}
+              {% if item.ip %}<span class="ip-pill">{{ item.ip }}</span>{% endif %}
+              {% if item.line_number %}<span class="line-pill">line {{ item.line_number }}</span>{% endif %}
+              <span class="line-pill">{{ 'correlated pattern' if item.kind == 'pattern' else 'single record' }}</span>
+            </div>
+            <p class="triage-why">{{ item.why }}</p>
+            {% if item.action %}<p class="triage-action"><b>Do this:</b> {{ item.action }}</p>{% endif %}
+          </li>
+          {% endfor %}
+        </ol>
+        {% if report.findings|length > report.narrative.triage|length %}
+        <p class="muted quality-note">One entry per rule, most severe first. The full set is under <a href="#findings">Findings</a> and <a href="#alerts">Line alerts</a>.</p>
+        {% endif %}
+      </div>
+      {% endif %}
+
+      {% if report.narrative.caveats %}
+      <details class="caveats">
+        <summary>Limits that apply to this result ({{ report.narrative.caveats|length }})</summary>
+        <ul>{% for caveat in report.narrative.caveats %}<li>{{ caveat }}</li>{% endfor %}</ul>
+      </details>
+      {% endif %}
+
+      <details class="how-to-read">
+        <summary>How to read these numbers</summary>
+        <dl class="glossary">
+          <div><dt>Parser coverage</dt><dd>The share of records matched by a named format parser. 100% means the record shapes were recognised, not that every vendor-specific field was decoded.</dd></div>
+          <div><dt>Alert matches</dt><dd>How many individual records matched a detection rule. This counts records, so one problem can produce thousands of matches.</dd></div>
+          <div><dt>Findings</dt><dd>Patterns computed across many records — for example 582 failures from one address. These carry more weight than a single matching line.</dd></div>
+          <div><dt>Confidence</dt><dd>How specific the matching pattern is. It is not a probability that an incident occurred.</dd></div>
+          <div><dt>Present / missing</dt><dd>Per field: how many records carried it, and how many did not. A large "missing" usually just means that field is not part of this format.</dd></div>
+          <div><dt>Distinct</dt><dd>How many different values a field took. Marked "min" when the tracking cap was reached, making it a lower bound rather than an exact count.</dd></div>
+          <div><dt>Risk priority</dt><dd>The highest severity of anything found. LOW means no higher-severity rule matched; it is not proof the system is clean.</dd></div>
+        </dl>
+      </details>
+    </section>
+    {% endif %}
+    {% if report.input_integrity %}
+    <section class="panel compact-panel integrity-panel" aria-labelledby="integrity-title">
+      <div class="panel-heading">
+        <div><p class="eyebrow">EVIDENCE INTEGRITY</p><h2 id="integrity-title">What was analyzed</h2>
+          <p class="muted">A digest of the exact bytes read. Recomputing it over the same file reproduces the value, so this report can be tied to a specific artifact.</p>
+        </div>
+      </div>
+      <ul class="integrity-list">
+        {% for item in report.input_integrity %}
+        <li>
+          <span class="integrity-file">{{ source_icon(primary, 15) }}<b>{{ item.file }}</b></span>
+          <span class="integrity-meta">{{ item.algorithm|upper }} <code class="mono">{{ item.digest }}</code> · {{ "{:,}".format(item.bytes) }} bytes{% if report.input_file_records %} · {{ "{:,}".format(report.input_file_records[loop.index0]) }} records{% endif %}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      <p class="muted quality-note">Analyzed from {{ report.analysis_started_at or "unknown" }} to {{ report.analysis_completed_at or "unknown" }}. The digest covers the bytes as read by this tool; it is not a signature and does not prove the source was untampered.</p>
+    </section>
+    {% endif %}
+    <nav class="report-nav" aria-label="Analysis sections">
+      <a href="#overview">Overview</a>
+      <a href="#charts">Charts</a>
+      {% if report.forensics.indicators.kinds %}<a href="#indicators">Indicators</a>{% endif %}
+      {% if report.statistics.fields.fields %}<a href="#statistics">Field statistics</a>{% endif %}
+      {% if report.statistics.crosstabs %}<a href="#cross-reference">Cross-reference</a>{% endif %}
+      {% if report.forensics.entities.groups %}<a href="#entities">Entities</a>{% endif %}
+      <a href="#records">Log records</a>
+      <a href="#findings">Findings</a>
+      <a href="#alerts">Line alerts</a>
+      {% if report.forensics.timeline_quality.parsed_timestamps %}<a href="#timeline-quality">Timeline</a>{% endif %}
+      {% if report.ip_activity %}<a href="#network">Network</a>{% endif %}
+    </nav>
+    <section class="panel compact-panel export-panel" aria-labelledby="export-title">
+      <div class="panel-heading">
+        <div><p class="eyebrow">EXPORT EVIDENCE</p><h2 id="export-title">Download this report</h2>
+          <p class="muted">Built in this browser from the analysis on this page. Exports carry the same evidence caps and caveats, and nothing is transmitted anywhere.</p>
+        </div>
+      </div>
+      <div class="export-actions">
+        <button class="button secondary" type="button" data-export="json">Report (JSON)</button>
+        <button class="button secondary" type="button" data-export="findings">Findings &amp; alerts (CSV)</button>
+        <button class="button secondary" type="button" data-export="statistics">Field statistics (CSV)</button>
+        <button class="button secondary" type="button" data-export="records">Log records (CSV)</button>
+      </div>
+      <p class="muted quality-note" id="export-note" role="status" aria-live="polite"></p>
+    </section>
+    <section class="stats-grid">
+      <article class="stat"><span>{{ ui_icon('list', 14) }}LINES SCANNED</span><strong>{{ report.summary.total_lines }}</strong></article>
+      <article class="stat"><span>{{ ui_icon('chart', 14) }}PARSER COVERAGE</span><strong>{{ report.summary.parsed_percent }}<small>%</small></strong></article>
+      <article class="stat"><span>{{ ui_icon('alert', 14) }}ERROR / WARNING</span><strong>{{ report.summary.warning_error_entries }}</strong></article>
+      <article class="stat"><span>{{ ui_icon('shield', 14) }}UNIQUE IPS</span><strong>{{ report.summary.unique_ips }}</strong></article>
+      <article class="stat"><span>{{ ui_icon('eye', 14) }}ALERT MATCHES</span><strong>{{ report.summary.suspicious_events }}</strong></article>
+    </section>
+    <section class="panel compact-panel analysis-summary" aria-labelledby="summary-title">
+      <div class="panel-heading"><div><p class="eyebrow">AT A GLANCE</p><h2 id="summary-title">Analysis summary</h2></div>
+        <span class="muted">{{ report.timestamped_entries }} records with usable timestamps</span>
+      </div>
+      <ul class="summary-points">
+        {% if report.summary.suspicious_events %}
+        <li><strong>{{ report.summary.suspicious_events }}</strong> line-level rule matches were found. Review each event and surrounding context; a rule match alone does not confirm malicious activity.</li>
+        {% else %}
+        <li>No configured line-level rules matched. This does not establish that the input is benign.</li>
+        {% endif %}
+        {% if report.summary.warning_error_entries %}
+        <li><strong>{{ report.summary.warning_error_entries }}</strong> records were classified as warning, error, or critical.</li>
+        {% else %}
+        <li>No warning, error, or critical log levels were recognized.</li>
+        {% endif %}
+        {% if report.summary.generic_entries %}
+        <li><strong>{{ report.summary.generic_entries }}</strong> records used generic fallback parsing; inspect parser coverage before relying on structured fields.</li>
+        {% elif report.summary.parsed_entries %}
+        <li>All non-empty records matched a known parser shape; field extraction may still be incomplete for vendor-specific messages.</li>
+        {% else %}
+        <li>No non-empty records were available for analysis.</li>
+        {% endif %}
+        {% if report.summary.decoding_replacement_lines %}
+        <li><strong>{{ report.summary.decoding_replacement_lines }}</strong> records contained the Unicode replacement character; verify file encoding.</li>
+        {% endif %}
+      </ul>
+    </section>
+    <section class="panel compact-panel ingestion-panel" aria-labelledby="ingestion-title">
+      <div class="panel-heading"><div><p class="eyebrow">INGESTION QUALITY</p><h2 id="ingestion-title">What the parser recognized</h2></div>
+        <span class="muted">{{ report.summary.recognized_entries }} recognized · {{ report.summary.generic_entries }} generic fallback</span>
+      </div>
+      <div class="chips">
+        <span class="chip">Non-empty records <b>{{ report.summary.parsed_entries }}</b></span>
+        <span class="chip">Blank lines <b>{{ report.summary.blank_lines }}</b></span>
+        <span class="chip">Possible decoding replacements <b>{{ report.summary.decoding_replacement_lines }}</b></span>
+        {% if report.summary.nul_lines %}<span class="chip chip-warn">Lines with NUL bytes <b>{{ report.summary.nul_lines }}</b></span>{% endif %}
+        {% if report.summary.scan_truncated_lines %}<span class="chip chip-warn">Lines past the scan window <b>{{ report.summary.scan_truncated_lines }}</b></span>{% endif %}
+      </div>
+      {% if report.summary.nul_lines %}
+      <p class="notice error" role="status">{{ report.summary.nul_lines }} line(s) contain a NUL byte. That usually means binary or truncated input rather than text, and those records should be treated as unreliable.</p>
+      {% endif %}
+      {% if report.summary.scan_truncated_lines %}
+      <p class="notice error" role="status">{{ report.summary.scan_truncated_lines }} line(s) were longer than the {{ "{:,}".format(8192) }}-character scan window, so only the beginning of each was matched against detection rules. Aggregate counts still include the whole line; a payload hidden later in a very long line would not be reported.</p>
+      {% endif %}
+      {% if report.summary.generic_entries %}
+      <p class="muted quality-note">Generic fallback lines were still scanned for indicators, but their vendor-specific structure may not have been understood.</p>
+      {% elif report.summary.parsed_entries == 0 %}
+      <p class="muted quality-note">No non-empty records were available to parse; an empty report is not a clean bill of health.</p>
+      {% else %}
+      <p class="muted quality-note">All non-empty records matched a recognized parser. This reflects format recognition, not completeness of every vendor-specific field.</p>
+      {% endif %}
+      {% if report.summary.decoding_replacement_lines %}
+      <p class="notice error" role="status">The input contains the Unicode replacement character on {{ report.summary.decoding_replacement_lines }} line(s). This can indicate invalid UTF-8 bytes; confirm the source encoding before relying on text comparisons.</p>
+      {% endif %}
+    </section>
+    <section class="panel compact-panel">
+      <div class="panel-heading"><div><p class="eyebrow">LOG PROFILE</p><h2>What was analyzed</h2></div></div>
+      <div class="profile-grid">
+        <div><h3>Detected sources</h3>
+          {% if report.sources %}
+            <div class="chips">{% for source, count in report.sources.items() %}<span class="chip source-chip">{{ source_icon(source, 13) }}{{ source }} <b>{{ count }}</b></span>{% endfor %}</div>
+          {% else %}<p class="muted">No non-empty log entries.</p>{% endif %}
+        </div>
+        <div><h3>Log levels</h3>
+          {% if report.levels %}
+            <div class="chips">{% for level, count in report.levels.items() %}<span class="chip">{{ level }} <b>{{ count }}</b></span>{% endfor %}</div>
+          {% else %}<p class="muted">No levels detected.</p>{% endif %}
+        </div>
+        {% if report.status_codes %}
+        <div><h3>HTTP status codes</h3><div class="chips">{% for code, count in report.status_codes.items() %}<span class="chip">{{ code }} <b>{{ count }}</b></span>{% endfor %}</div></div>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="panel compact-panel chart-section" id="charts">
+      <div class="panel-heading"><div><p class="eyebrow">VISUAL OVERVIEW</p><h2>Activity charts</h2></div><span class="muted">Full-file totals · time views show up to 72 recent hours</span></div>
+      <div class="chart-grid">
+        {% set recognized_count = report.summary.recognized_entries %}
+        {% set generic_count = report.summary.generic_entries %}
+        {% set blank_count = report.summary.blank_lines %}
+        {% if report.summary.total_lines %}
+        <article class="chart-card parse-breakdown">
+          <h3>Input parsing breakdown</h3>
+          <div class="stacked-track" role="img" aria-label="Recognized {{ recognized_count }}, generic fallback {{ generic_count }}, blank {{ blank_count }}">
+            {% if recognized_count %}<span class="stacked-segment recognized-segment" style="width: {{ (recognized_count / report.summary.total_lines * 100)|round(2) }}%"></span>{% endif %}
+            {% if generic_count %}<span class="stacked-segment generic-segment" style="width: {{ (generic_count / report.summary.total_lines * 100)|round(2) }}%"></span>{% endif %}
+            {% if blank_count %}<span class="stacked-segment blank-segment" style="width: {{ (blank_count / report.summary.total_lines * 100)|round(2) }}%"></span>{% endif %}
+          </div>
+          <div class="stacked-legend">
+            <span><i class="legend-swatch recognized-segment"></i>Recognized <b>{{ recognized_count }}</b></span>
+            <span><i class="legend-swatch generic-segment"></i>Generic <b>{{ generic_count }}</b></span>
+            <span><i class="legend-swatch blank-segment"></i>Blank <b>{{ blank_count }}</b></span>
+          </div>
+          <p class="muted quality-note">Segments represent shares of all scanned lines.</p>
+        </article>
+        {% endif %}
+        {% if report.alert_severities %}
+        {% set alert_total = namespace(value=0) %}
+        {% for count in report.alert_severities.values() %}{% set alert_total.value = alert_total.value + count %}{% endfor %}
+        <article class="chart-card composition-card">
+          <h3>Alert severity mix <span class="chart-total">{{ alert_total.value }} matches</span></h3>
+          <div class="stacked-track" role="img" aria-label="Alert matches by severity">
+            {% for severity in ["CRITICAL", "HIGH", "MEDIUM", "LOW"] %}
+              {% set count = report.alert_severities.get(severity, 0) %}
+              {% if count %}<span class="stacked-segment alert-{{ severity|lower }}-segment" style="width: {{ (count / alert_total.value * 100)|round(2) }}%"></span>{% endif %}
+            {% endfor %}
+          </div>
+          <div class="stacked-legend">
+            {% for severity in ["CRITICAL", "HIGH", "MEDIUM", "LOW"] %}
+              {% set count = report.alert_severities.get(severity, 0) %}
+              {% if count %}<span><i class="legend-swatch alert-{{ severity|lower }}-segment"></i>{{ severity }} <b>{{ count }}</b></span>{% endif %}
+            {% endfor %}
+          </div>
+          <p class="muted quality-note">Counts are rule matches; they are not confirmed incidents.</p>
+        </article>
+        {% endif %}
+        {% if report.http_status_classes %}
+        {% set response_total = namespace(value=0) %}
+        {% for count in report.http_status_classes.values() %}{% set response_total.value = response_total.value + count %}{% endfor %}
+        <article class="chart-card composition-card">
+          <h3>HTTP response mix <span class="chart-total">{{ response_total.value }} responses</span></h3>
+          <div class="stacked-track" role="img" aria-label="HTTP response status classes">
+            {% for status_class in ["2xx", "3xx", "4xx", "5xx"] %}
+              {% set count = report.http_status_classes.get(status_class, 0) %}
+              {% if count %}<span class="stacked-segment response-{{ status_class }}-segment" style="width: {{ (count / response_total.value * 100)|round(2) }}%"></span>{% endif %}
+            {% endfor %}
+          </div>
+          <div class="stacked-legend">
+            {% for status_class in ["2xx", "3xx", "4xx", "5xx"] %}
+              {% set count = report.http_status_classes.get(status_class, 0) %}
+              {% if count %}<span><i class="legend-swatch response-{{ status_class }}-segment"></i>{{ status_class }} <b>{{ count }}</b></span>{% endif %}
+            {% endfor %}
+          </div>
+          <p class="muted quality-note">Response classes use recognized HTTP status fields only.</p>
+        </article>
+        {% endif %}
+        {% for chart in [
+          {"title": "Log levels", "data": report.levels, "unit": "records"},
+          {"title": "Log sources", "data": report.sources, "unit": "records"},
+          {"title": "HTTP responses", "data": report.status_codes, "unit": "records"},
+          {"title": "HTTP methods", "data": report.http_methods, "unit": "records"},
+          {"title": "HTTP status classes", "data": report.http_status_classes, "unit": "records"},
+          {"title": "Security alert severity", "data": report.alert_severities, "unit": "matches"},
+          {"title": "Most frequent alert rules", "data": report.alert_rules, "unit": "matches"}
+        ] %}
+          {% if chart.data %}
+          {% set chart_max = chart.data.values()|max %}
+          {% set chart_total = namespace(value=0) %}
+          {% for count in chart.data.values() %}{% set chart_total.value = chart_total.value + count %}{% endfor %}
+          <article class="chart-card">
+            <h3>{{ chart.title }} <span class="chart-total">{{ chart_total.value }} {{ chart.unit }}</span></h3>
+            {% for label, count in chart.data.items() %}
+            <div class="bar-row">
+              <span class="bar-label">{{ label }}</span>
+              <div class="bar-track" role="img" aria-label="{{ label }}: {{ count }}">
+                <span class="bar-fill" style="width: {{ (count / chart_max * 100)|round|int }}%"></span>
+              </div>
+              <span class="bar-value">{{ count }} <small>{{ (count / chart_total.value * 100)|round(1) }}%</small></span>
+            </div>
+            {% endfor %}
+          </article>
+          {% endif %}
+        {% endfor %}
+      </div>
+      <div class="chart-grid entity-charts">
+        {% for chart in [
+          {"title": "Most active source IPs", "rows": report.ip_activity, "name": "ip", "count": "events"},
+          {"title": "Most common users", "rows": report.top_users, "name": "name", "count": "count"},
+          {"title": "Most common hosts", "rows": report.top_hosts, "name": "name", "count": "count"},
+          {"title": "Most common processes", "rows": report.top_processes, "name": "name", "count": "count"},
+          {"title": "Most frequent errors", "rows": report.top_errors, "name": "message", "count": "count"}
+        ] %}
+          {% if chart.rows %}
+          {% set chart_max = chart.rows|map(attribute=chart.count)|max %}
+          <article class="chart-card">
+            <h3>{{ chart.title }}</h3>
+            {% for row in chart.rows %}
+            {% set label = row[chart.name] %}
+            {% set count = row[chart.count] %}
+            <div class="bar-row">
+              <span class="bar-label" title="{{ label }}">{{ label }}</span>
+              <div class="bar-track" role="img" aria-label="{{ label }}: {{ count }}">
+                <span class="bar-fill" style="width: {{ (count / chart_max * 100)|round|int }}%"></span>
+              </div>
+              <span class="bar-value">{{ count }}</span>
+            </div>
+            {% endfor %}
+          </article>
+          {% endif %}
+        {% endfor %}
+      </div>
+      {% if report.entity_tracking_truncated %}
+      <p class="muted quality-note">Unique user/host/process tracking reached its 10,000-value safety cap. Listed rankings reflect tracked values only; log and alert totals remain exact.</p>
+      {% endif %}
+      {% if report.time_buckets %}
+      <article class="chart-card timeline-chart">
+        <h3>Log volume over time <span class="muted">· parseable timestamps, hourly</span></h3>
+        {% set time_max = report.time_buckets.values()|max %}
+        {% set time_rows = report.time_buckets.items()|list %}
+        <div class="timeline">
+        {% for bucket, count in time_rows[-72:] %}
+          <div class="timeline-column" title="{{ bucket }}: {{ count }} records">
+            <span class="timeline-count">{{ count }}</span>
+            <span class="timeline-bar" style="height: {{ (count / time_max * 100)|round|int }}%"></span>
+            <span class="timeline-label">{{ bucket }}</span>
+          </div>
+          {% endfor %}
+        </div>
+      </article>
+      {% if report.level_timeline %}
+      {% set timeline_rows = report.time_buckets.items()|list %}
+      {% set visible_buckets = timeline_rows[-72:] %}
+      {% set timeline_levels = ["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG", "TRACE"] %}
+      <article class="chart-card timeline-chart swimlane-card">
+        <div class="swimlane-heading"><div><h3>Log activity by severity</h3><p class="muted">Hourly swimlane · each cell shows records in that hour and level</p></div></div>
+        <div class="swimlane-scroll" role="region" aria-label="Hourly log activity by severity" tabindex="0">
+          <div class="swimlane-axis" style="--bucket-count: {{ visible_buckets|length }}">
+            <span class="swimlane-axis-label">Level</span>
+            {% for bucket, count in visible_buckets %}<span title="{{ bucket }}">{{ bucket[5:] }}</span>{% endfor %}
+          </div>
+          {% for level in timeline_levels %}
+          {% set lane_max = namespace(value=0) %}
+          {% for bucket, count in visible_buckets %}
+            {% set lane_count = report.level_timeline.get(bucket, {}).get(level, 0) %}
+            {% if lane_count > lane_max.value %}{% set lane_max.value = lane_count %}{% endif %}
+          {% endfor %}
+          {% if lane_max.value %}
+          <div class="swimlane-row swimlane-{{ level|lower }}" style="--bucket-count: {{ visible_buckets|length }}">
+            <span class="swimlane-level">{{ level }}</span>
+            {% for bucket, count in visible_buckets %}
+              {% set lane_count = report.level_timeline.get(bucket, {}).get(level, 0) %}
+              <span class="swimlane-cell{% if lane_count %} has-events{% endif %}" title="{{ bucket }} · {{ level }}: {{ lane_count }}" aria-label="{{ bucket }} {{ level }}: {{ lane_count }}" style="--cell-strength: {{ (0.2 + (lane_count / lane_max.value * 0.8)) if lane_count else 0 }}"></span>
+            {% endfor %}
+          </div>
+          {% endif %}
+          {% endfor %}
+        </div>
+        {% if report.time_buckets_truncated %}<p class="muted quality-note">Timeline is limited to the 72 most recent distinct hourly buckets. Scanned and timestamp totals remain exact.</p>{% endif %}
+      </article>
+      {% endif %}
+      {% endif %}
+    </section>
+
+    {% if report.forensics.indicators.kinds %}
+    <section class="panel compact-panel indicators-panel" id="indicators">
+      <div class="panel-heading">
+        <div><p class="eyebrow">INDICATORS OF INTEREST</p><h2>Extracted indicators</h2>
+          <p class="muted">Addresses, names, paths and hashes that appear in the record text. These are strings that <em>look like</em> indicators — not confirmed malicious infrastructure, and not proof of contact.</p>
+        </div>
+        <span class="muted">{{ report.forensics.indicators.distinct_total }} distinct across {{ report.forensics.indicators.kind_count }} kind(s)</span>
+      </div>
+      <div class="indicator-groups">
+        {% for group in report.forensics.indicators.kinds %}
+        <article class="indicator-card">
+          <h3>{{ group.label }} <span class="chart-total">{{ group.distinct }} distinct · {{ group.occurrences }} occurrence(s)</span></h3>
+          <div class="chips">
+            {% for item in group["values"] %}
+            <span class="indicator-chip" title="first seen line {{ item.first_line }}, last seen line {{ item.last_line }}">
+              <code class="mono">{{ item.value }}</code>
+              {% if item.count > 1 %}<b>{{ item.count }}&times;</b>{% endif %}
+            </span>
+            {% endfor %}
+          </div>
+          {% if group.values_truncated %}<p class="muted quality-note">Showing the {{ group["values"]|length }} most frequent of {{ group.distinct }} distinct values.</p>{% endif %}
+          {% if group.distinct_capped %}<p class="muted quality-note">This kind reached its {{ report.forensics.indicators.max_per_kind }}-value tracking cap; {{ group.untracked_occurrences }} further occurrence(s) were counted but not retained.</p>{% endif %}
+        </article>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+
+    {% if report.forensics.entities.groups %}
+    <section class="panel compact-panel" id="entities">
+      <div class="panel-heading">
+        <div><p class="eyebrow">FORENSIC TRIAGE</p><h2>Entity timelines</h2>
+          <p class="muted">First and last time each address, account and host appears. The window matters more than any single record: a first-seen near the end of the log is worth a look.</p>
+        </div>
+        <span class="muted">{{ report.forensics.entities.distinct_total }} distinct entities</span>
+      </div>
+      {% for group in report.forensics.entities.groups %}
+      <article class="crosstab">
+        <h3>{{ group.label }} <span class="chart-total">{{ group.distinct }} distinct</span></h3>
+        <div class="table-wrap">
+          <table class="report-table entity-table">
+            <caption class="visually-hidden">First and last observation of each {{ group.label|lower }}</caption>
+            <thead><tr>
+              <th scope="col">Value</th><th scope="col">Events</th>
+              <th scope="col">First seen</th><th scope="col">Last seen</th>
+              {% if report.input_files|length > 1 %}<th scope="col">File</th>{% endif %}
+            </tr></thead>
+            <tbody>
+            {% for entity in group.entities %}
+              <tr>
+                <th scope="row"><code class="mono">{{ entity.value }}</code></th>
+                <td class="stats-number">{{ entity.occurrences }}</td>
+                <td>{% if entity.first_timestamp %}<span class="mono">{{ entity.first_timestamp }}</span>{% endif %}<span class="line-ref">line {{ entity.first_line }}</span></td>
+                <td>{% if entity.last_timestamp %}<span class="mono">{{ entity.last_timestamp }}</span>{% endif %}<span class="line-ref">line {{ entity.last_line }}</span></td>
+                {% if report.input_files|length > 1 %}<td>{{ entity.first_file or '—' }}{% if entity.last_file and entity.last_file != entity.first_file %} → {{ entity.last_file }}{% endif %}</td>{% endif %}
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% if group.entities_truncated %}<p class="muted quality-note">Showing the {{ group.entities|length }} most active of {{ group.distinct }} distinct values.</p>{% endif %}
+      </article>
+      {% endfor %}
+      {% if report.forensics.entities.capped %}<p class="muted quality-note">Entity tracking reached its {{ report.forensics.entities.max_entities }}-value cap, so some values are not listed.</p>{% endif %}
+    </section>
+    {% endif %}
+
+    {% if report.forensics.timeline_quality.parsed_timestamps %}
+    <section class="panel compact-panel" id="timeline-quality">
+      <div class="panel-heading">
+        <div><p class="eyebrow">EVIDENCE QUALITY</p><h2>Timeline quality</h2>
+          <p class="muted">How far the reconstructed timeline can be trusted. These describe the evidence, not an intrusion, and never raise the risk rating.</p>
+        </div>
+        <span class="muted">{{ report.forensics.timeline_quality.parsed_timestamps }} records with a usable timestamp</span>
+      </div>
+      <div class="quality-grid">
+        <div class="quality-item">
+          <span class="quality-label">{{ ui_icon('clock', 14) }}Observed window</span>
+          <strong>{{ report.forensics.timeline_quality.span_start or '—' }}</strong>
+          <span class="muted">to {{ report.forensics.timeline_quality.span_end or '—' }}</span>
+        </div>
+        <div class="quality-item">
+          <span class="quality-label">{{ ui_icon('chart', 14) }}Largest gap between records</span>
+          <strong>{{ (report.forensics.timeline_quality.largest_gap_seconds / 3600)|round(1) }} h</strong>
+          <span class="muted">{{ report.forensics.timeline_quality.gaps_over_threshold }} gap(s) over {{ (report.forensics.timeline_quality.gap_threshold_seconds / 3600)|round(0)|int }} h</span>
+        </div>
+        <div class="quality-item">
+          <span class="quality-label">{{ ui_icon('alert', 14) }}Out-of-order records</span>
+          <strong>{{ report.forensics.timeline_quality.out_of_order }}</strong>
+          <span class="muted">timestamped earlier than a preceding record</span>
+        </div>
+      </div>
+      {% if report.forensics.timeline_quality.largest_gap_from %}
+      <p class="muted quality-note">Largest gap runs from {{ report.forensics.timeline_quality.largest_gap_from }} to {{ report.forensics.timeline_quality.largest_gap_to }}. A quiet period, a restarted collector and removed records all look identical from inside one file — an unexplained gap is a window where activity cannot be assessed from this input alone.</p>
+      {% endif %}
+      {% if report.forensics.timeline_quality.out_of_order_examples %}
+      <ul class="quality-examples">
+        {% for example in report.forensics.timeline_quality.out_of_order_examples %}
+        <li>{{ example.file or 'input' }} line {{ example.line_number }}: <span class="mono">{{ example.timestamp }}</span> follows <span class="mono">{{ example.previous_timestamp }}</span></li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </section>
+    {% endif %}
+
+    {% if report.statistics.fields.fields %}
+    <section class="panel compact-panel" id="statistics">
+      <div class="panel-heading">
+        <div><p class="eyebrow">UNIVERSAL FIELD REPORTS</p><h2>Field statistics</h2>
+          <p class="muted">Every recognized field is a reportable dimension, so any supported format produces statistics without a format-specific report. Present, missing and event counts cover the whole input; only the listed top values are limited.</p>
+        </div>
+        <span class="muted">{{ report.statistics.fields.observed_events }} records · top {{ report.statistics.fields.top_n }} values per field</span>
+      </div>
+      <div class="table-wrap">
+        <table class="report-table stats-table">
+          <caption class="visually-hidden">Top values, present, missing and distinct counts per normalized field</caption>
+          <thead><tr>
+            <th scope="col">Field</th>
+            <th scope="col">Most frequent values</th>
+            <th scope="col">Present</th>
+            <th scope="col">Missing</th>
+            <th scope="col">Distinct</th>
+          </tr></thead>
+          <tbody>
+          {% for field in report.statistics.fields.fields %}
+            <tr>
+              <th scope="row"><strong>{{ field.label }}</strong><span class="field-id">{{ field.field }}</span></th>
+              <td>
+                {% if field.top %}
+                <ul class="top-values">
+                  {% for row in field.top %}
+                  <li>
+                    <span class="top-value-bar" style="--share: {{ row.percent }}%" aria-hidden="true"></span>
+                    <span class="top-value-text" title="{{ row.value }}">{{ row.value }}</span>
+                    <span class="top-value-count">{{ row.count }} <small>{{ row.percent }}%</small></span>
+                  </li>
+                  {% endfor %}
+                </ul>
+                {% if field.other_count %}<p class="muted quality-note">{{ field.other_count }} shown-in-total record(s) fall outside these top values.</p>{% endif %}
+                {% else %}<span class="muted">No values</span>{% endif %}
+              </td>
+              <td class="stats-number">{{ field.present }}</td>
+              <td class="stats-number">{{ field.missing }}</td>
+              <td class="stats-number">{{ field.distinct }}{% if field.distinct_is_minimum %}<span class="cap-flag" title="The distinct-value tracking cap was reached, so this is a minimum">min</span>{% endif %}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if report.statistics.fields.any_truncated %}
+      <p class="muted quality-note">At least one field has more distinct values than the {{ report.statistics.fields.max_tracked_distinct }}-value tracking cap. Present and missing counts stay exact; a distinct count flagged “min” is a lower bound, and values beyond the cap are counted but not listed.</p>
+      {% endif %}
+      {% if report.entity_tracking_truncated %}
+      <p class="muted quality-note">User, host, and process rankings reached their 10,000-value tracking cap. Listed rankings reflect tracked values only; log and alert totals remain exact.</p>
+      {% endif %}
+    </section>
+    {% endif %}
+
+    {% if report.statistics.crosstabs %}
+    <section class="panel compact-panel" id="cross-reference">
+      <div class="panel-heading">
+        <div><p class="eyebrow">CORRELATION</p><h2>Cross-reference reports</h2>
+          <p class="muted">Two fields compared across the whole input. Row and column totals stay exact even when long tails are grouped into “(other)”.</p>
+        </div>
+        <span class="muted">{{ report.statistics.crosstab_pair_count }} of {{ report.statistics.crosstab_pairs_evaluated }} tracked field pairs had usable data</span>
+      </div>
+      {% for cross in report.statistics.crosstabs %}
+      <article class="crosstab">
+        <h3>{{ cross.row_label }} × {{ cross.col_label }}</h3>
+        <p class="muted">{{ cross.grand_total }} event(s) carried both fields{% if cross.skipped_missing %}; {{ cross.skipped_missing }} record(s) lacked at least one and are excluded{% endif %}.</p>
+        <div class="table-wrap">
+          <table class="report-table crosstab-table">
+            <caption class="visually-hidden">{{ cross.row_label }} by {{ cross.col_label }}</caption>
+            <thead><tr><th scope="col">{{ cross.row_label }}</th>{% for col in cross.cols %}<th scope="col">{{ col }}</th>{% endfor %}<th scope="col">Total</th></tr></thead>
+            <tbody>
+            {% for row in cross.rows %}
+              <tr>
+                <th scope="row">{{ row.value }}</th>
+                {% for cell in row.cells %}<td class="stats-number{% if not cell %} cell-empty{% endif %}">{{ cell }}</td>{% endfor %}
+                <td class="stats-number"><b>{{ row.total }}</b> <small>{{ row.percent }}%</small></td>
+              </tr>
+            {% endfor %}
+              <tr class="crosstab-total">
+                <th scope="row">Total</th>
+                {% for total in cross.col_totals %}<td class="stats-number">{{ total }}</td>{% endfor %}
+                <td class="stats-number"><b>{{ cross.grand_total }}</b></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        {% if cross.rows_truncated or cross.cols_truncated %}<p class="muted quality-note">This matrix keeps up to 40 row values and 20 column values; the remainder is grouped under “(other)” so that totals stay exact.</p>{% endif %}
+      </article>
+      {% endfor %}
+    </section>
+    {% endif %}
+
+    <section class="panel compact-panel record-explorer" id="records">
+      <div class="panel-heading">
+        <div><p class="eyebrow">INTERACTIVE REPORT</p><h2>Log records</h2>
+          <p class="muted">Filter or sort records, then click a blue field value to zoom in on it.</p>
+        </div>
+        <span class="record-total">{{ report.summary.parsed_entries }} records scanned</span>
+      </div>
+      <div class="record-filters" role="search" aria-label="Filter log records">
+        <div class="record-search-wrap">
+          <label class="field-label" for="record-search">Search fields</label>
+          <input class="record-filter" id="record-search" type="search" placeholder="IP, username, host, path, or message">
+        </div>
+        <div><label class="field-label" for="record-level">Level</label>
+          <select class="record-filter" id="record-level"><option value="">All levels</option>{% for level, count in report.levels.items() %}<option value="{{ level }}">{{ level }} ({{ count }})</option>{% endfor %}</select>
+        </div>
+        <div><label class="field-label" for="record-source">Source</label>
+          <select class="record-filter" id="record-source"><option value="">All sources</option>{% for source, count in report.sources.items() %}<option value="{{ source }}">{{ source }} ({{ count }})</option>{% endfor %}</select>
+        </div>
+        <div><label class="field-label" for="record-status">HTTP status</label>
+          <select class="record-filter" id="record-status"><option value="">All statuses</option>{% for status, count in report.status_codes.items() %}<option value="{{ status }}">{{ status }} ({{ count }})</option>{% endfor %}</select>
+        </div>
+        <button class="button secondary reset-record-filters" id="reset-record-filters" type="button">Reset</button>
+      </div>
+      <div class="advanced-filter-panel" aria-label="Advanced record filters">
+        <div class="advanced-filter-heading">
+          <div><strong>Advanced filters</strong><span>Build conditions across normalized event fields.</span></div>
+          <button class="button secondary" id="add-record-rule" type="button">＋ Add condition</button>
+        </div>
+        <div class="advanced-filter-logic">
+          <label class="field-label" for="record-filter-logic">Combine conditions</label>
+          <select class="record-filter" id="record-filter-logic">
+            <option value="all">Match all conditions (AND)</option>
+            <option value="any">Match any condition (OR)</option>
+          </select>
+          <span class="muted">Use NOT on a condition to exclude its matches. Wildcards: * and ?</span>
+        </div>
+        <div class="advanced-filter-rules" id="record-filter-rules" aria-live="polite"></div>
+      </div>
+      <p class="muted record-result-count" id="record-result-count" aria-live="polite"></p>
+      <div class="table-wrap record-table-wrap">
+        <table class="report-table" id="record-table">
+          <thead><tr>
+            <th scope="col" data-sort="line_number" aria-sort="ascending"><button type="button" class="sort-control">Line</button></th>
+            <th scope="col" data-sort="timestamp"><button type="button" class="sort-control">Timestamp</button></th>
+            <th scope="col" data-sort="level"><button type="button" class="sort-control">Level</button></th>
+            <th scope="col" data-sort="source"><button type="button" class="sort-control">Source</button></th>
+            <th scope="col" data-sort="file"><button type="button" class="sort-control">File</button></th>
+            <th scope="col" data-sort="ip"><button type="button" class="sort-control">IP address</button></th>
+            <th scope="col" data-sort="username"><button type="button" class="sort-control">User</button></th>
+            <th scope="col" data-sort="host"><button type="button" class="sort-control">Host</button></th>
+            <th scope="col" data-sort="http_path"><button type="button" class="sort-control">Request</button></th>
+            <th scope="col" data-sort="status_code"><button type="button" class="sort-control">Status</button></th>
+            <th scope="col" data-sort="message"><button type="button" class="sort-control">Message</button></th>
+          </tr></thead>
+          <tbody id="record-table-body"><tr><td colspan="11" class="table-empty">Preparing bounded event sample…</td></tr></tbody>
+        </table>
+      </div>
+      {% if report.event_rows_truncated %}
+      <p class="muted quality-note">Showing a bounded sample of the first {{ report.event_rows|length }} records. All {{ report.summary.parsed_entries }} non-empty records were scanned and included in aggregate totals; interactive filtering applies to the sample only.</p>
+      {% else %}
+      <p class="muted quality-note">All {{ report.summary.parsed_entries }} non-empty records are available in this table.</p>
+      {% endif %}
+      <button class="button secondary show-more" id="show-more-records" type="button" hidden>Show more rows</button>
+    </section>
+
+    <section class="panel compact-panel" id="findings">
+      <div class="panel-heading"><div><p class="eyebrow">PRIORITIZED REVIEW</p><h2>Findings</h2></div><span class="muted">Heuristic indicators, not confirmed incidents</span></div>
+      {% if report.findings %}
+        <div class="finding-list">
+          {% for finding in report.findings %}
+          <article class="finding finding-{{ finding.severity|lower }}">
+            <div class="finding-top">
+              <span class="severity severity-{{ finding.severity|lower }}">{{ finding.severity }}</span>
+              <span class="category-chip category-{{ finding.category }}">{{ finding.category_label }}</span>
+              <span class="confidence" title="How specific the matching rule is, not how likely an incident is">{{ finding.confidence_label }}</span>
+              {% if finding.count %}<span class="line-pill">{{ finding.count }} event(s)</span>{% endif %}
+              {% if finding.ip %}<span class="ip-pill">{{ finding.ip }}</span>{% endif %}
+              {% if finding.line_number %}<a class="line-pill" href="#alert-line-{{ finding.line_number }}">Open line {{ finding.line_number }}</a>{% endif %}
+            </div>
+            <h3>{{ finding.title }}</h3>
+            <p>{{ finding.message }}</p>
+            {% if finding.rationale %}<p class="rationale"><b>Why this matched:</b> {{ finding.rationale }}</p>{% endif %}
+            {{ mitre_badges(finding.mitre) }}
+            <p class="recommendation"><b>Suggested next step:</b> {{ finding.recommendation }}</p>
+          </article>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="empty-state"><span>✓</span><h3>No aggregate behavior patterns matched</h3><p>Check any line-level alerts below. No aggregate pattern is not proof that the log is benign.</p></div>
+      {% endif %}
+      {% if report.findings_truncated %}<p class="muted">Showing {{ report.findings|length }} of {{ report.summary.findings }} prioritized findings.</p>{% endif %}
+    </section>
+
+    <section class="panel compact-panel" id="alerts">
+      <div class="panel-heading"><div><p class="eyebrow">EVENT EVIDENCE</p><h2>Line-level alerts</h2></div><span class="muted">{{ report.summary.suspicious_events }} matching log lines</span></div>
+      <div class="alert-controls">
+        <div><label class="field-label alert-search-label" for="alert-filter">Search alerts</label>
+            <input class="alert-filter" id="alert-filter" type="search" placeholder="Rule, source, IP, user, host, or request"></div>
+        <div><label class="field-label" for="severity-filter">Severity</label>
+          <select class="alert-filter" id="severity-filter"><option value="">All severities</option><option>CRITICAL</option><option>HIGH</option><option>MEDIUM</option><option>LOW</option></select></div>
+      </div>
+      <p class="muted" id="alert-result-count" aria-live="polite"></p>
+      <div class="finding-list alert-list">
+        {% for event in report.suspicious_events[:100] %}
+        <article id="alert-line-{{ event.line_number }}" class="finding finding-{{ event.severity|lower }} alert-row" data-severity="{{ event.severity }}" data-search="{{ event.rule_id }} {{ event.source }} {{ event.file or '' }} {{ event.ip or '' }} {{ event.username or '' }} {{ event.host or '' }} {{ event.http_method or '' }} {{ event.http_path or '' }} {{ event.message }}">
+          <div class="finding-top"><span class="severity severity-{{ event.severity|lower }}">{{ event.severity }}</span>
+            <span class="category-chip category-{{ event.category }}">{{ event.category_label }}</span>
+            <span class="confidence">{{ event.confidence_label }}</span>
+            <span class="line-pill">Line {{ event.line_number }}</span>
+            {% if event.file %}<span class="line-pill">{{ event.file }}</span>{% endif %}
+            {% if event.source %}<span class="line-pill source-pill">{{ source_icon(event.source, 12) }}{{ event.source }}</span>{% endif %}
+            {% if event.ip %}<span class="ip-pill">{{ event.ip }}</span>{% endif %}
+            {% if event.username %}<span class="line-pill">User {{ event.username }}</span>{% endif %}
+            {% if event.host %}<span class="line-pill">Host {{ event.host }}</span>{% endif %}
+            {% if event.http_method %}<span class="line-pill">{{ event.http_method }} {{ event.http_path }}</span>{% endif %}
+            {% if event.timestamp %}<span class="line-pill">{{ event.timestamp }}</span>{% endif %}
+          </div>
+          <h3>{{ event.title }}</h3><p class="mono">{{ event.message }}</p>
+          {% if event.rationale %}<p class="rationale"><b>Why this matched:</b> {{ event.rationale }}</p>{% endif %}
+          {{ mitre_badges(event.mitre, compact=true) }}
+          {% if event.message_truncated %}<p class="muted">Message preview truncated; the original line was scanned in full.</p>{% endif %}
+          <details class="evidence"><summary>View original log line</summary><pre class="mono">{{ event.evidence }}</pre>
+            {% if event.evidence_truncated %}<p class="muted">Evidence preview is capped at 2,000 characters; the complete line was scanned.</p>{% endif %}
+          </details>
+          <p class="recommendation"><b>Suggested next step:</b> {{ event.recommendation }}</p>
+        </article>
+        {% endfor %}
+      </div>
+      {% if report.suspicious_events|length > 100 %}
+      <button class="button secondary show-more" id="show-more-alerts" type="button">Show 100 more alerts</button>
+      {% endif %}
+      {% if report.alerts_truncated %}<p class="muted">Showing {{ report.suspicious_events|length }} stored evidence rows; {{ report.summary.suspicious_events }} matching lines were scanned. The entire file is scanned and counts are exact; detailed evidence is capped to protect memory.</p>{% endif %}
+      {% if not report.summary.suspicious_events %}
+      <div class="empty-state"><span aria-hidden="true">✓</span><h3>No configured line-level indicators matched</h3><p>The parser scanned the input, but rule-based checks found no matching alert. Review ingestion quality and parser coverage above; this is not proof the activity is benign.</p></div>
+      {% endif %}
+    </section>
+
+    {% if report.ip_activity %}
+    <section class="panel compact-panel" id="network">
+      <div class="panel-heading"><div><p class="eyebrow">NETWORK CONTEXT</p><h2>IP activity</h2></div></div>
+      <div class="table-wrap"><table><thead><tr><th>IP ADDRESS</th><th>LOG EVENTS</th><th>ALERT MATCHES</th><th>LINE ALERT RATE</th></tr></thead>
+        <tbody>{% for activity in report.ip_activity %}{% set alert_rate = activity.suspicious_events / activity.events * 100 if activity.events else 0 %}
+          <tr><td class="mono">{{ activity.ip }}</td><td>{{ activity.events }}</td><td>{{ activity.suspicious_events }}</td>
+            <td><div class="rate-cell"><span class="rate-track" role="img" aria-label="{{ alert_rate|round(1) }} percent of this IP's events matched a line-level rule"><span style="width: {{ alert_rate|round(1) }}%"></span></span><span class="rate-value">{{ alert_rate|round(1) }}%</span></div></td>
+          </tr>{% endfor %}</tbody>
+      </table></div>
+      <p class="muted quality-note">Line-alert rate is the share of this IP’s observed log events matching a configured rule. It is not a probability of malicious activity.</p>
+      {% if report.ip_activity_truncated %}<p class="muted">Showing the 500 most active addresses. The full unique-IP count and event counts are exact.</p>{% endif %}
+      {% if report.unique_ips_truncated %}<p class="muted">The report contains the first 5,000 unique IPs; the exact distinct-address count is {{ report.unique_ip_count }}.</p>{% endif %}
+    </section>
+    {% endif %}
+
+    <p class="disclaimer">
+      {% if report.summary.risk_level == "LOW" %}
+        A LOW risk rating means no higher-severity configured rule matched; it does not mean the system is secure.
+      {% else %}
+        Risk levels prioritize review and are based on configured heuristics; they do not confirm a security incident.
+      {% endif %}
+    </p>
+  </main>
+  <script>
+    const reportData = {{ report|tojson }};
+    const exportBaseName = {{ filename|tojson }};
+    const logRecords = reportData.event_rows;
+    const recordSearch = document.getElementById("record-search");
+    const recordLevel = document.getElementById("record-level");
+    const recordSource = document.getElementById("record-source");
+    const recordStatus = document.getElementById("record-status");
+    const recordBody = document.getElementById("record-table-body");
+    const recordCount = document.getElementById("record-result-count");
+    const resetRecordFilters = document.getElementById("reset-record-filters");
+    const showMoreRecords = document.getElementById("show-more-records");
+    const recordFilterRules = document.getElementById("record-filter-rules");
+    const recordFilterLogic = document.getElementById("record-filter-logic");
+    const addRecordRule = document.getElementById("add-record-rule");
+    const recordTotal = {{ report.summary.parsed_entries }};
+    let recordLimit = 50;
+    let recordSort = "line_number";
+    let recordSortDirection = 1;
+    const recordRuleFields = [
+      ["timestamp", "Timestamp"], ["level", "Level"], ["source", "Source"],
+      ["file", "Source file"],
+      ["ip", "IP address"], ["username", "Username"], ["host", "Host"],
+      ["process", "Process"], ["http_method", "HTTP method"],
+      ["http_path", "Request path"], ["status_code", "HTTP status"],
+      ["message", "Message"], ["request", "Method + path"]
+    ];
+    const recordRuleOperators = [
+      ["contains", "contains"], ["equals", "equals"],
+      ["wildcard", "matches wildcard"], ["is_set", "is set"], ["is_empty", "is empty"]
+    ];
+    const recordSearchText = (row) => [
+      row.timestamp, row.level, row.source, row.file, row.ip, row.username, row.host,
+      row.process, row.http_method, row.http_path, row.status_code, row.message
+    ].filter((value) => value !== null && value !== undefined).join(" ").toLowerCase();
+    const addSelectOptions = (select, options) => {
+      options.forEach(([value, label]) => {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = label;
+        select.append(option);
+      });
+    };
+    const createRecordRule = () => {
+      if (!recordFilterRules) return;
+      const rule = document.createElement("div");
+      rule.className = "advanced-filter-rule";
+
+      const fieldLabel = document.createElement("label");
+      fieldLabel.className = "field-label";
+      fieldLabel.textContent = "Field";
+      const field = document.createElement("select");
+      field.className = "record-filter rule-field";
+      addSelectOptions(field, recordRuleFields);
+      fieldLabel.append(field);
+
+      const operatorLabel = document.createElement("label");
+      operatorLabel.className = "field-label";
+      operatorLabel.textContent = "Condition";
+      const operator = document.createElement("select");
+      operator.className = "record-filter rule-operator";
+      addSelectOptions(operator, recordRuleOperators);
+      operatorLabel.append(operator);
+
+      const valueLabel = document.createElement("label");
+      valueLabel.className = "field-label rule-value-label";
+      valueLabel.textContent = "Value";
+      const value = document.createElement("input");
+      value.className = "record-filter rule-value";
+      value.type = "text";
+      value.autocomplete = "off";
+      value.placeholder = "Enter a value";
+      valueLabel.append(value);
+
+      const negateLabel = document.createElement("label");
+      negateLabel.className = "rule-negate";
+      const negate = document.createElement("input");
+      negate.className = "rule-not";
+      negate.type = "checkbox";
+      negateLabel.append(negate, document.createTextNode(" NOT"));
+
+      const remove = document.createElement("button");
+      remove.className = "button secondary remove-record-rule";
+      remove.type = "button";
+      remove.textContent = "Remove";
+      remove.setAttribute("aria-label", "Remove filter condition");
+
+      rule.append(fieldLabel, operatorLabel, valueLabel, negateLabel, remove);
+      recordFilterRules.append(rule);
+      updateRecordRuleValue(rule);
+      value.focus();
+    };
+    const updateRecordRuleValue = (rule) => {
+      const operator = rule.querySelector(".rule-operator");
+      const valueLabel = rule.querySelector(".rule-value-label");
+      const value = rule.querySelector(".rule-value");
+      const needsValue = operator?.value !== "is_set" && operator?.value !== "is_empty";
+      if (valueLabel) valueLabel.hidden = !needsValue;
+      if (value) value.disabled = !needsValue;
+    };
+    const recordRuleMatches = (row, rule) => {
+      const field = rule.querySelector(".rule-field")?.value || "";
+      const operator = rule.querySelector(".rule-operator")?.value || "";
+      const expected = rule.querySelector(".rule-value")?.value.trim() || "";
+      if (!["is_set", "is_empty"].includes(operator) && !expected) return null;
+      const raw = field === "request"
+        ? [row.http_method, row.http_path].filter(Boolean).join(" ")
+        : row[field];
+      const actual = raw === null || raw === undefined ? "" : String(raw);
+      const actualLower = actual.toLowerCase();
+      const expectedLower = expected.toLowerCase();
+      let matches;
+      if (operator === "contains") {
+        matches = actualLower.includes(expectedLower);
+      } else if (operator === "equals") {
+        matches = actualLower === expectedLower;
+      } else if (operator === "wildcard") {
+        const escaped = expectedLower.replace(/[.+^${}()|[\]\\]/g, "\\$&")
+          .replace(/\*/g, ".*").replace(/\?/g, ".");
+        matches = new RegExp(`^${escaped}$`, "i").test(actual);
+      } else if (operator === "is_set") {
+        matches = actual.trim() !== "";
+      } else {
+        matches = actual.trim() === "";
+      }
+      return rule.querySelector(".rule-not")?.checked ? !matches : matches;
+    };
+    const activeRecordRulesMatch = (row) => {
+      const rules = Array.from(recordFilterRules?.querySelectorAll(".advanced-filter-rule") || [])
+        .map((rule) => recordRuleMatches(row, rule))
+        .filter((result) => result !== null);
+      if (!rules.length) return true;
+      return recordFilterLogic?.value === "any"
+        ? rules.some(Boolean)
+        : rules.every(Boolean);
+    };
+    const pivotButton = (value, field) => {
+      if (value === null || value === undefined || value === "") return "—";
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "pivot-link";
+      button.dataset.pivot = field;
+      button.textContent = String(value);
+      button.title = `Filter records by ${field}: ${value}`;
+      return button;
+    };
+    const recordCell = (row, field) => {
+      const cell = document.createElement("td");
+      const value = row[field];
+      if (["level", "source", "file", "ip", "username", "host", "status_code"].includes(field)) {
+        if (field === "level" && value) {
+          const badge = document.createElement("span");
+          badge.className = `table-level table-level-${String(value).toLowerCase()}`;
+          badge.append(pivotButton(value, field));
+          cell.append(badge);
+        } else {
+          cell.append(pivotButton(value, field));
+        }
+      } else if (field === "http_path") {
+        cell.append(pivotButton(
+          [row.http_method, row.http_path].filter(Boolean).join(" ") || null,
+          "request"
+        ));
+      } else if (field === "message") {
+        const message = document.createElement("span");
+        message.className = "record-message";
+        message.textContent = row.message || "—";
+        if (row.message_truncated) {
+          message.title = "Message preview capped at 500 characters.";
+        } else {
+          message.title = row.message || "";
+        }
+        cell.append(message);
+      } else {
+        cell.textContent = value === null || value === undefined || value === "" ? "—" : String(value);
+      }
+      return cell;
+    };
+    const renderRecords = () => {
+      if (!recordBody) return;
+      const query = recordSearch?.value.trim().toLowerCase() || "";
+      const level = recordLevel?.value || "";
+      const source = recordSource?.value || "";
+      const status = recordStatus?.value || "";
+      const filtered = logRecords.filter((row) =>
+        (!query || recordSearchText(row).includes(query))
+        && (!level || row.level === level)
+        && (!source || row.source === source)
+        && (!status || String(row.status_code ?? "") === status)
+        && activeRecordRulesMatch(row)
+      );
+      filtered.sort((left, right) => {
+        const first = left[recordSort];
+        const second = right[recordSort];
+        if (first === null || first === undefined) return second === null || second === undefined ? 0 : 1;
+        if (second === null || second === undefined) return -1;
+        if (typeof first === "number" && typeof second === "number") {
+          return (first - second) * recordSortDirection;
+        }
+        return String(first).localeCompare(String(second), undefined, {numeric: true}) * recordSortDirection;
+      });
+      const fields = [
+        "line_number", "timestamp", "level", "source", "file", "ip", "username",
+        "host", "http_path", "status_code", "message"
+      ];
+      const visible = filtered.slice(0, recordLimit);
+      const rows = visible.map((row) => {
+        const tableRow = document.createElement("tr");
+        tableRow.dataset.lineNumber = String(row.line_number);
+        fields.forEach((field) => tableRow.append(recordCell(row, field)));
+        return tableRow;
+      });
+      if (!rows.length) {
+        const empty = document.createElement("tr");
+        const cell = document.createElement("td");
+        cell.className = "table-empty";
+        cell.colSpan = fields.length;
+        cell.textContent = "No records match these filters.";
+        empty.append(cell);
+        rows.push(empty);
+      }
+      recordBody.replaceChildren(...rows);
+      if (recordCount) {
+        recordCount.textContent = `Showing ${visible.length} of ${filtered.length} matching records in the ${logRecords.length}-record sample (out of ${recordTotal} scanned).`;
+      }
+      if (showMoreRecords) showMoreRecords.hidden = visible.length >= filtered.length;
+    };
+    document.querySelectorAll("#record-table th[data-sort]").forEach((heading) => {
+      heading.querySelector(".sort-control")?.addEventListener("click", () => {
+        const key = heading.dataset.sort;
+        if (key === recordSort) {
+          recordSortDirection *= -1;
+        } else {
+          recordSort = key;
+          recordSortDirection = 1;
+        }
+        document.querySelectorAll("#record-table th[data-sort]").forEach((item) => {
+          item.setAttribute("aria-sort", item === heading
+            ? (recordSortDirection === 1 ? "ascending" : "descending")
+            : "none");
+        });
+        renderRecords();
+      });
+    });
+    [recordSearch, recordLevel, recordSource, recordStatus].forEach((control) => {
+      control?.addEventListener(control === recordSearch ? "input" : "change", () => {
+        recordLimit = 50;
+        renderRecords();
+      });
+    });
+    addRecordRule?.addEventListener("click", createRecordRule);
+    recordFilterLogic?.addEventListener("change", () => {
+      recordLimit = 50;
+      renderRecords();
+    });
+    recordFilterRules?.addEventListener("input", () => {
+      recordLimit = 50;
+      renderRecords();
+    });
+    recordFilterRules?.addEventListener("change", (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLSelectElement) && !(target instanceof HTMLInputElement)) return;
+      if (target instanceof HTMLSelectElement) updateRecordRuleValue(target.closest(".advanced-filter-rule"));
+      recordLimit = 50;
+      renderRecords();
+    });
+    recordFilterRules?.addEventListener("click", (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLButtonElement) || !target.classList.contains("remove-record-rule")) return;
+      target.closest(".advanced-filter-rule")?.remove();
+      recordLimit = 50;
+      renderRecords();
+      addRecordRule?.focus();
+    });
+    resetRecordFilters?.addEventListener("click", () => {
+      if (recordSearch) recordSearch.value = "";
+      if (recordLevel) recordLevel.value = "";
+      if (recordSource) recordSource.value = "";
+      if (recordStatus) recordStatus.value = "";
+      if (recordFilterRules) recordFilterRules.replaceChildren();
+      if (recordFilterLogic) recordFilterLogic.value = "all";
+      recordLimit = 50;
+      renderRecords();
+      recordSearch?.focus();
+    });
+    recordBody?.addEventListener("click", (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLButtonElement) || !target.dataset.pivot) return;
+      const field = target.dataset.pivot;
+      const value = target.textContent || "";
+      if (field === "level" && recordLevel) recordLevel.value = value;
+      else if (field === "source" && recordSource) recordSource.value = value;
+      else if (field === "status_code" && recordStatus) recordStatus.value = value;
+      else if (recordSearch) recordSearch.value = value;
+      recordLimit = 50;
+      renderRecords();
+    });
+    showMoreRecords?.addEventListener("click", () => {
+      recordLimit += 50;
+      renderRecords();
+    });
+    renderRecords();
+
+    const alerts = reportData.suspicious_events;
+    const alertFilter = document.getElementById("alert-filter");
+    const severityFilter = document.getElementById("severity-filter");
+    const alertList = document.querySelector(".alert-list");
+    const resultCount = document.getElementById("alert-result-count");
+    const showMore = document.getElementById("show-more-alerts");
+    let visibleLimit = 100;
+    const makeAlertRow = (event) => {
+      const article = document.createElement("article");
+      article.id = `alert-line-${event.line_number}`;
+      article.className = `finding finding-${event.severity.toLowerCase()} alert-row`;
+      article.dataset.severity = event.severity;
+      article.dataset.search = [
+        event.rule_id, event.source, event.file, event.host, event.username, event.ip,
+        event.http_method, event.http_path, event.message, event.evidence
+      ].filter(Boolean).join(" ").toLowerCase();
+      const top = document.createElement("div");
+      top.className = "finding-top";
+      const badge = (text, className) => {
+        const span = document.createElement("span");
+        span.className = className;
+        span.textContent = text;
+        top.append(span);
+      };
+      badge(event.severity, "severity");
+      if (event.category_label) badge(event.category_label, `category-chip category-${event.category}`);
+      if (event.confidence_label) badge(event.confidence_label, "confidence");
+      badge(`Line ${event.line_number}`, "line-pill");
+      if (event.file) badge(event.file, "line-pill");
+      if (event.source) badge(event.source, "line-pill");
+      if (event.ip) badge(event.ip, "ip-pill");
+      if (event.username) badge(`User ${event.username}`, "line-pill");
+      if (event.host) badge(`Host ${event.host}`, "line-pill");
+      if (event.process) badge(`Process ${event.process}`, "line-pill");
+      if (event.http_method) badge(`${event.http_method} ${event.http_path || ""}`, "line-pill");
+      if (event.timestamp) badge(event.timestamp, "line-pill");
+      article.append(top);
+      const title = document.createElement("h3");
+      title.textContent = event.title;
+      article.append(title);
+      const message = document.createElement("p");
+      message.className = "mono";
+      message.textContent = event.message;
+      article.append(message);
+      if (event.rationale) {
+        const rationale = document.createElement("p");
+        rationale.className = "rationale";
+        const label = document.createElement("b");
+        label.textContent = "Why this matched: ";
+        rationale.append(label, document.createTextNode(event.rationale));
+        article.append(rationale);
+      }
+      if (event.mitre && event.mitre.length) {
+        const list = document.createElement("ul");
+        list.className = "mitre-list mitre-compact";
+        event.mitre.forEach((mapping) => {
+          const item = document.createElement("li");
+          const id = document.createElement("span");
+          id.className = "mitre-id";
+          id.textContent = mapping.technique;
+          const name = document.createElement("span");
+          name.className = "mitre-name";
+          name.textContent = mapping.name;
+          item.append(id, name);
+          list.append(item);
+        });
+        article.append(list);
+      }
+      if (event.message_truncated) {
+        const warning = document.createElement("p");
+        warning.className = "muted";
+        warning.textContent = "Message preview truncated; the original line was scanned in full.";
+        article.append(warning);
+      }
+      const details = document.createElement("details");
+      details.className = "evidence";
+      const summary = document.createElement("summary");
+      summary.textContent = "View original log line";
+      const evidence = document.createElement("pre");
+      evidence.className = "mono";
+      evidence.textContent = event.evidence || "";
+      details.append(summary, evidence);
+      if (event.evidence_truncated) {
+        const warning = document.createElement("p");
+        warning.className = "muted";
+        warning.textContent = "Evidence preview is capped at 2,000 characters; the complete line was scanned.";
+        details.append(warning);
+      }
+      article.append(details);
+      const recommendation = document.createElement("p");
+      recommendation.className = "recommendation";
+      const label = document.createElement("b");
+      label.textContent = "Suggested next step: ";
+      recommendation.append(label, document.createTextNode(event.recommendation));
+      article.append(recommendation);
+      return article;
+    };
+    const updateAlerts = () => {
+      if (!alertFilter || !severityFilter || !alertList) return;
+      const query = alertFilter.value.trim().toLowerCase();
+      const severity = severityFilter.value;
+      const filtered = alerts.filter((event) => {
+        const searchable = [
+          event.rule_id, event.source, event.file, event.host, event.username, event.ip,
+          event.http_method, event.http_path, event.message, event.evidence
+        ].filter(Boolean).join(" ").toLowerCase();
+        return searchable.includes(query) && (!severity || event.severity === severity);
+      });
+      alertList.replaceChildren(...filtered.slice(0, visibleLimit).map(makeAlertRow));
+      if (resultCount) resultCount.textContent =
+        `Showing ${Math.min(filtered.length, visibleLimit)} of ${filtered.length} matching stored alerts`;
+      if (showMore) showMore.hidden = filtered.length <= visibleLimit;
+    };
+    if (alertFilter && severityFilter) {
+      alertFilter.addEventListener("input", () => {
+        visibleLimit = 100;
+        updateAlerts();
+      });
+      severityFilter.addEventListener("change", () => {
+        visibleLimit = 100;
+        updateAlerts();
+      });
+      if (showMore) showMore.addEventListener("click", () => {
+        visibleLimit += 100;
+        updateAlerts();
+      });
+      updateAlerts();
+    }
+
+    // ---- Report exports ------------------------------------------------
+    // Built locally in the browser from the same data this page renders, so
+    // an export always carries identical caps and caveats. No log content
+    // is transmitted anywhere to produce a download.
+    const exportNote = document.getElementById("export-note");
+    const csvCell = (value) => {
+      const text = value === null || value === undefined ? "" : String(value);
+      return `"${text.replace(/"/g, '""')}"`;
+    };
+    const csvLine = (cells) => cells.map(csvCell).join(",");
+    const safeBaseName = (name) => {
+      const base = String(name || "log-analysis").replace(/\.[^./\\]+$/, "");
+      const cleaned = base.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[-.]+|[-.]+$/g, "");
+      return cleaned.slice(0, 80) || "log-analysis";
+    };
+    const downloadFile = (name, mime, text) => {
+      const blob = new Blob([text], {type: mime});
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = name;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    };
+    const reportSummary = reportData.summary || {};
+    const evidenceCaveats = () => {
+      const lines = [
+        `# Log Analyser report for ${exportBaseName}`,
+        `# Lines scanned: ${reportSummary.total_lines} | parsed records: ${reportSummary.parsed_entries} | recognized: ${reportSummary.recognized_entries} | generic fallback: ${reportSummary.generic_entries}`,
+        `# Risk priority: ${reportSummary.risk_level} (heuristic indicator, not proof of compromise)`,
+      ];
+      if (reportSummary.suspicious_events !== alerts.length) {
+        lines.push(
+          `# Line alerts retained as evidence: ${alerts.length} of ${reportSummary.suspicious_events} matches (evidence cap)`
+        );
+      }
+      if (reportData.findings_truncated) {
+        lines.push(
+          `# Prioritized findings retained: ${(reportData.findings || []).length} of ${reportSummary.findings} (evidence cap)`
+        );
+      }
+      return lines.join("\r\n") + "\r\n";
+    };
+    const buildFindingsCsv = () => {
+      const header = [
+        "kind", "severity", "category", "confidence", "rule_id", "line_number", "file",
+        "timestamp", "ip", "username", "host", "process", "http_method", "http_path",
+        "status_code", "mitre_techniques", "mitre_names", "title", "message", "recommendation",
+      ];
+      const mitreIds = (item) => (item.mitre || []).map((m) => m.technique).join(" ");
+      const mitreNames = (item) => (item.mitre || []).map((m) => `${m.technique} ${m.name}`).join("; ");
+      const rows = [];
+      (reportData.findings || []).forEach((finding) => rows.push([
+        "finding", finding.severity, finding.category || "", finding.confidence || "",
+        finding.rule_id || "", finding.line_number ?? "", finding.file || "",
+        finding.timestamp || "", finding.ip || "", finding.username || "",
+        finding.host || "", finding.process || "", "", "", "",
+        mitreIds(finding), mitreNames(finding), finding.title || "",
+        finding.message || "", finding.recommendation || "",
+      ]));
+      alerts.forEach((alert) => rows.push([
+        "line-alert", alert.severity, alert.category || "", alert.confidence || "",
+        alert.rule_id || "", alert.line_number ?? "", alert.file || "",
+        alert.timestamp || "", alert.ip || "", alert.username || "",
+        alert.host || "", alert.process || "", alert.http_method || "",
+        alert.http_path || "", alert.status_code ?? "",
+        mitreIds(alert), mitreNames(alert), alert.title || "",
+        alert.message || "", alert.recommendation || "",
+      ]));
+      return evidenceCaveats() + csvLine(header) + "\r\n" + rows.map(csvLine).join("\r\n") + "\r\n";
+    };
+    const buildStatisticsCsv = () => {
+      const header = [
+        "field", "label", "value", "count", "percent", "present", "missing",
+        "distinct", "distinct_is_minimum",
+      ];
+      const rows = [];
+      const statistics = reportData.statistics || {};
+      const fields = (statistics.fields && statistics.fields.fields) || [];
+      fields.forEach((field) => {
+        const minimum = field.distinct_is_minimum ? "yes" : "no";
+        if (!field.top.length) {
+          rows.push([field.field, field.label, "", "", "", field.present, field.missing, field.distinct, minimum]);
+          return;
+        }
+        field.top.forEach((row) => rows.push([
+          field.field, field.label, row.value, row.count, row.percent,
+          field.present, field.missing, field.distinct, minimum,
+        ]));
+        if (field.other_count) {
+          rows.push([
+            field.field, field.label, "(outside shown top values)", field.other_count, "",
+            field.present, field.missing, field.distinct, minimum,
+          ]);
+        }
+      });
+      const crossHeader = [
+        "row_field", "row_value", "col_field", "col_value", "count", "row_total", "grand_total",
+      ];
+      const crossRows = [];
+      (statistics.crosstabs || []).forEach((cross) => {
+        cross.rows.forEach((row) => {
+          cross.cols.forEach((col, index) => {
+            crossRows.push([
+              cross.row_field, row.value, cross.col_field, col, row.cells[index],
+              row.total, cross.grand_total,
+            ]);
+          });
+        });
+      });
+      let text = evidenceCaveats() + csvLine(header) + "\r\n" + rows.map(csvLine).join("\r\n") + "\r\n";
+      if (crossRows.length) {
+        text += "\r\n" + csvLine(crossHeader) + "\r\n" + crossRows.map(csvLine).join("\r\n") + "\r\n";
+      }
+      return text;
+    };
+    const buildRecordsCsv = () => {
+      const header = [
+        "line_number", "file", "timestamp", "level", "source", "ip", "username", "host",
+        "process", "http_method", "http_path", "status_code", "message", "message_truncated",
+      ];
+      const rows = logRecords.map((row) => [
+        row.line_number, row.file || "", row.timestamp || "", row.level || "", row.source || "",
+        row.ip || "", row.username || "", row.host || "", row.process || "",
+        row.http_method || "", row.http_path || "", row.status_code ?? "",
+        row.message || "", row.message_truncated ? "yes" : "no",
+      ]);
+      let text = evidenceCaveats();
+      if (reportData.event_rows_truncated) {
+        text += `# Interactive record sample: first ${logRecords.length} of ${reportSummary.parsed_entries} parsed records. Aggregate totals elsewhere in this report remain exact.\r\n`;
+      }
+      return text + csvLine(header) + "\r\n" + rows.map(csvLine).join("\r\n") + "\r\n";
+    };
+    const exporters = {
+      json: () => ({
+        name: `${safeBaseName(exportBaseName)}-report.json`,
+        mime: "application/json",
+        text: JSON.stringify(reportData, null, 2) + "\n",
+      }),
+      findings: () => ({
+        name: `${safeBaseName(exportBaseName)}-findings.csv`,
+        mime: "text/csv;charset=utf-8",
+        text: "\ufeff" + buildFindingsCsv(),
+      }),
+      statistics: () => ({
+        name: `${safeBaseName(exportBaseName)}-field-statistics.csv`,
+        mime: "text/csv;charset=utf-8",
+        text: "\ufeff" + buildStatisticsCsv(),
+      }),
+      records: () => ({
+        name: `${safeBaseName(exportBaseName)}-records.csv`,
+        mime: "text/csv;charset=utf-8",
+        text: "\ufeff" + buildRecordsCsv(),
+      }),
+    };
+    document.querySelectorAll("[data-export]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const build = exporters[button.dataset.export];
+        if (!build) return;
+        try {
+          const file = build();
+          downloadFile(file.name, file.mime, file.text);
+          if (exportNote) {
+            const capped = reportSummary.suspicious_events !== alerts.length
+              ? ` Evidence is capped: ${alerts.length} of ${reportSummary.suspicious_events} alert matches are included.`
+              : "";
+            exportNote.textContent = `Saved ${file.name}.${capped}`;
+          }
+        } catch (error) {
+          if (exportNote) {
+            exportNote.textContent = `Could not build that export: ${error.message}`;
+          }
+        }
+      });
+    });
+  </script>
+</body>
+</html>

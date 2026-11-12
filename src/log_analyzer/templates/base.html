@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Log Analyser{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark" aria-hidden="true">L</span><span>Log Analyser <small>WORKSPACE</small></span></a>
+    <nav class="topbar-links">
+      {% block topbar_right %}
+      <a class="text-link" href="{{ url_for('upload') }}">＋ New analysis</a>
+      <a class="text-link" href="{{ url_for('docs') }}">Docs</a>
+      <span class="topbar-note"><span class="status-dot" aria-hidden="true"></span>Local analysis · Logs are not retained</span>
+      {% endblock %}
+    </nav>
+  </header>
+  <main class="shell{% block shell_class %}{% endblock %}">
+    {% for category, message in get_flashed_messages(with_categories=true) %}
+      <div class="notice {{ category }}" role="alert">{{ message }}</div>
+    {% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

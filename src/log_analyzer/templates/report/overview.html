@@ -1,0 +1,358 @@
+{% extends "report/base.html" %}
+{% set primary = (report.sources.items()|sort(attribute='1')|last)[0] if report.sources else 'generic' %}
+{% block report_content %}
+    {% if report.narrative %}
+    <section class="panel narrative-panel" id="narrative">
+      <p class="eyebrow">WHAT THIS LOG SHOWS</p>
+      <p class="narrative-headline">{{ report.narrative.headline }}</p>
+      <dl class="narrative-list">
+        {% for item in report.narrative.sentences %}
+        <div class="narrative-row"><dt>{{ item.label }}</dt><dd>{{ item.text }}</dd></div>
+        {% endfor %}
+      </dl>
+
+      {% if report.narrative.triage %}
+      <div class="triage">
+        <h3>Start here</h3>
+        <ol class="triage-list">
+          {% for item in report.narrative.triage %}
+          <li class="triage-item triage-{{ item.severity|lower }}">
+            <div class="triage-head">
+              <span class="triage-rank" aria-hidden="true">{{ item.rank }}</span>
+              <span class="severity severity-{{ item.severity|lower }}">{{ item.severity }}</span>
+              <strong>{{ item.title }}</strong>
+              {% if item.count %}<span class="line-pill">{{ item.count }} event(s)</span>{% endif %}
+              {% if item.ip %}<span class="ip-pill">{{ item.ip }}</span>{% endif %}
+              {% if item.line_number %}<span class="line-pill">line {{ item.line_number }}</span>{% endif %}
+              <span class="line-pill">{{ 'correlated pattern' if item.kind == 'pattern' else 'single record' }}</span>
+            </div>
+            <p class="triage-why">{{ item.why }}</p>
+            {% if item.action %}<p class="triage-action"><b>Do this:</b> {{ item.action }}</p>{% endif %}
+          </li>
+          {% endfor %}
+        </ol>
+        {% if report.findings|length > report.narrative.triage|length %}
+        <p class="muted quality-note">One entry per rule, most severe first. The full set is under <a href="#findings">Findings</a> and <a href="#alerts">Line alerts</a>.</p>
+        {% endif %}
+      </div>
+      {% endif %}
+
+      {% if report.narrative.caveats %}
+      <details class="caveats">
+        <summary>Limits that apply to this result ({{ report.narrative.caveats|length }})</summary>
+        <ul>{% for caveat in report.narrative.caveats %}<li>{{ caveat }}</li>{% endfor %}</ul>
+      </details>
+      {% endif %}
+
+      <details class="how-to-read">
+        <summary>How to read these numbers</summary>
+        <dl class="glossary">
+          <div><dt>Parser coverage</dt><dd>The share of records matched by a named format parser. 100% means the record shapes were recognised, not that every vendor-specific field was decoded.</dd></div>
+          <div><dt>Alert matches</dt><dd>How many individual records matched a detection rule. This counts records, so one problem can produce thousands of matches.</dd></div>
+          <div><dt>Findings</dt><dd>Patterns computed across many records — for example 582 failures from one address. These carry more weight than a single matching line.</dd></div>
+          <div><dt>Confidence</dt><dd>How specific the matching pattern is. It is not a probability that an incident occurred.</dd></div>
+          <div><dt>Present / missing</dt><dd>Per field: how many records carried it, and how many did not. A large "missing" usually just means that field is not part of this format.</dd></div>
+          <div><dt>Distinct</dt><dd>How many different values a field took. Marked "min" when the tracking cap was reached, making it a lower bound rather than an exact count.</dd></div>
+          <div><dt>Risk priority</dt><dd>The highest severity of anything found. LOW means no higher-severity rule matched; it is not proof the system is clean.</dd></div>
+        </dl>
+      </details>
+    </section>
+    {% endif %}
+    {% if report.input_integrity %}
+    <section class="panel compact-panel integrity-panel" aria-labelledby="integrity-title">
+      <div class="panel-heading">
+        <div><p class="eyebrow">EVIDENCE INTEGRITY</p><h2 id="integrity-title">What was analyzed</h2>
+          <p class="muted">A digest of the exact bytes read. Recomputing it over the same file reproduces the value, so this report can be tied to a specific artifact.</p>
+        </div>
+      </div>
+      <ul class="integrity-list">
+        {% for item in report.input_integrity %}
+        <li>
+          <span class="integrity-file">{{ source_icon(primary, 15) }}<b>{{ item.file }}</b></span>
+          <span class="integrity-meta">{{ item.algorithm|upper }} <code class="mono">{{ item.digest }}</code><button type="button" class="btn-copy-hash" data-copy="{{ item.digest }}" title="Copy SHA-256 hash">Copy</button> · {{ "{:,}".format(item.bytes) }} bytes{% if report.input_file_records %} · {{ "{:,}".format(report.input_file_records[loop.index0]) }} records{% endif %}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      <p class="muted quality-note">Analyzed from {{ report.analysis_started_at or "unknown" }} to {{ report.analysis_completed_at or "unknown" }}. The digest covers the bytes as read by this tool; it is not a signature and does not prove the source was untampered.</p>
+    </section>
+    {% endif %}
+    <section class="panel compact-panel export-panel" aria-labelledby="export-title">
+      <div class="panel-heading">
+        <div><p class="eyebrow">EXPORT EVIDENCE</p><h2 id="export-title">Download this report</h2>
+          <p class="muted">Built in this browser from the analysis on this page. Exports carry the same evidence caps and caveats, and nothing is transmitted anywhere.</p>
+        </div>
+      </div>
+      <div class="export-actions">
+        <button class="button secondary" type="button" data-export="json">Report (JSON)</button>
+        <button class="button secondary" type="button" data-export="findings">Findings &amp; alerts (CSV)</button>
+        <button class="button secondary" type="button" data-export="statistics">Field statistics (CSV)</button>
+        <button class="button secondary" type="button" data-export="records">Log records (CSV)</button>
+      </div>
+      <p class="muted quality-note" id="export-note" role="status" aria-live="polite"></p>
+    </section>
+    <section class="panel compact-panel analysis-summary" aria-labelledby="summary-title">
+      <div class="panel-heading"><div><p class="eyebrow">AT A GLANCE</p><h2 id="summary-title">Analysis summary</h2></div>
+        <span class="muted">{{ report.timestamped_entries }} records with usable timestamps</span>
+      </div>
+      <ul class="summary-points">
+        {% if report.summary.suspicious_events %}
+        <li><strong>{{ report.summary.suspicious_events }}</strong> line-level rule matches were found. Review each event and surrounding context; a rule match alone does not confirm malicious activity.</li>
+        {% else %}
+        <li>No configured line-level rules matched. This does not establish that the input is benign.</li>
+        {% endif %}
+        {% if report.summary.warning_error_entries %}
+        <li><strong>{{ report.summary.warning_error_entries }}</strong> records were classified as warning, error, or critical.</li>
+        {% else %}
+        <li>No warning, error, or critical log levels were recognized.</li>
+        {% endif %}
+        {% if report.summary.generic_entries %}
+        <li><strong>{{ report.summary.generic_entries }}</strong> records used generic fallback parsing; inspect parser coverage before relying on structured fields.</li>
+        {% elif report.summary.parsed_entries %}
+        <li>All non-empty records matched a known parser shape; field extraction may still be incomplete for vendor-specific messages.</li>
+        {% else %}
+        <li>No non-empty records were available for analysis.</li>
+        {% endif %}
+        {% if report.summary.decoding_replacement_lines %}
+        <li><strong>{{ report.summary.decoding_replacement_lines }}</strong> records contained the Unicode replacement character; verify file encoding.</li>
+        {% endif %}
+      </ul>
+    </section>
+    <section class="panel compact-panel ingestion-panel" aria-labelledby="ingestion-title">
+      <div class="panel-heading"><div><p class="eyebrow">INGESTION QUALITY</p><h2 id="ingestion-title">What the parser recognized</h2></div>
+        <span class="muted">{{ report.summary.recognized_entries }} recognized · {{ report.summary.generic_entries }} generic fallback</span>
+      </div>
+      <div class="chips">
+        <span class="chip">Non-empty records <b>{{ report.summary.parsed_entries }}</b></span>
+        <span class="chip">Blank lines <b>{{ report.summary.blank_lines }}</b></span>
+        <span class="chip">Possible decoding replacements <b>{{ report.summary.decoding_replacement_lines }}</b></span>
+        {% if report.summary.nul_lines %}<span class="chip chip-warn">Lines with NUL bytes <b>{{ report.summary.nul_lines }}</b></span>{% endif %}
+        {% if report.summary.scan_truncated_lines %}<span class="chip chip-warn">Lines past the scan window <b>{{ report.summary.scan_truncated_lines }}</b></span>{% endif %}
+      </div>
+      {% if report.summary.nul_lines %}
+      <p class="notice error" role="status">{{ report.summary.nul_lines }} line(s) contain a NUL byte. That usually means binary or truncated input rather than text, and those records should be treated as unreliable.</p>
+      {% endif %}
+      {% if report.summary.scan_truncated_lines %}
+      <p class="notice error" role="status">{{ report.summary.scan_truncated_lines }} line(s) were longer than the {{ "{:,}".format(8192) }}-character scan window, so only the beginning of each was matched against detection rules. Aggregate counts still include the whole line; a payload hidden later in a very long line would not be reported.</p>
+      {% endif %}
+      {% if report.summary.generic_entries %}
+      <p class="muted quality-note">Generic fallback lines were still scanned for indicators, but their vendor-specific structure may not have been understood.</p>
+      {% elif report.summary.parsed_entries == 0 %}
+      <p class="muted quality-note">No non-empty records were available to parse; an empty report is not a clean bill of health.</p>
+      {% else %}
+      <p class="muted quality-note">All non-empty records matched a recognized parser. This reflects format recognition, not completeness of every vendor-specific field.</p>
+      {% endif %}
+      {% if report.summary.decoding_replacement_lines %}
+      <p class="notice error" role="status">The input contains the Unicode replacement character on {{ report.summary.decoding_replacement_lines }} line(s). This can indicate invalid UTF-8 bytes; confirm the source encoding before relying on text comparisons.</p>
+      {% endif %}
+    </section>
+    <section class="panel compact-panel">
+      <div class="panel-heading"><div><p class="eyebrow">LOG PROFILE</p><h2>What was analyzed</h2></div></div>
+      <div class="profile-grid">
+        <div><h3>Detected sources</h3>
+          {% if report.sources %}
+            <div class="chips">{% for source, count in report.sources.items() %}<span class="chip source-chip">{{ source_icon(source, 13) }}{{ source }} <b>{{ count }}</b></span>{% endfor %}</div>
+          {% else %}<p class="muted">No non-empty log entries.</p>{% endif %}
+        </div>
+        <div><h3>Log levels</h3>
+          {% if report.levels %}
+            <div class="chips">{% for level, count in report.levels.items() %}<span class="chip">{{ level }} <b>{{ count }}</b></span>{% endfor %}</div>
+          {% else %}<p class="muted">No levels detected.</p>{% endif %}
+        </div>
+        {% if report.status_codes %}
+        <div><h3>HTTP status codes</h3><div class="chips">{% for code, count in report.status_codes.items() %}<span class="chip">{{ code }} <b>{{ count }}</b></span>{% endfor %}</div></div>
+        {% endif %}
+      </div>
+    </section>
+{% endblock %}
+{% block report_scripts %}
+  <script>
+    const reportData = {{ report|tojson }};
+    const exportBaseName = {{ filename|tojson }};
+    const alerts = reportData.suspicious_events;
+    const logRecords = reportData.event_rows;
+    const exportNote = document.getElementById("export-note");
+    const csvCell = (value) => {
+      const text = value === null || value === undefined ? "" : String(value);
+      return `"${text.replace(/"/g, '""')}"`;
+    };
+    const csvLine = (cells) => cells.map(csvCell).join(",");
+    const safeBaseName = (name) => {
+      const base = String(name || "log-analysis").replace(/\.[^./\\]+$/, "");
+      const cleaned = base.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[-.]+|[-.]+$/g, "");
+      return cleaned.slice(0, 80) || "log-analysis";
+    };
+    const downloadFile = (name, mime, text) => {
+      const blob = new Blob([text], {type: mime});
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = name;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    };
+    const reportSummary = reportData.summary || {};
+    const evidenceCaveats = () => {
+      const lines = [
+        `# Log Analyser report for ${exportBaseName}`,
+        `# Lines scanned: ${reportSummary.total_lines} | parsed records: ${reportSummary.parsed_entries} | recognized: ${reportSummary.recognized_entries} | generic fallback: ${reportSummary.generic_entries}`,
+        `# Risk priority: ${reportSummary.risk_level} (heuristic indicator, not proof of compromise)`,
+      ];
+      if (reportSummary.suspicious_events !== alerts.length) {
+        lines.push(
+          `# Line alerts retained as evidence: ${alerts.length} of ${reportSummary.suspicious_events} matches (evidence cap)`
+        );
+      }
+      if (reportData.findings_truncated) {
+        lines.push(
+          `# Prioritized findings retained: ${(reportData.findings || []).length} of ${reportSummary.findings} (evidence cap)`
+        );
+      }
+      return lines.join("\r\n") + "\r\n";
+    };
+    const buildFindingsCsv = () => {
+      const header = [
+        "kind", "severity", "category", "confidence", "rule_id", "line_number", "file",
+        "timestamp", "ip", "username", "host", "process", "http_method", "http_path",
+        "status_code", "mitre_techniques", "mitre_names", "title", "message", "recommendation",
+      ];
+      const mitreIds = (item) => (item.mitre || []).map((m) => m.technique).join(" ");
+      const mitreNames = (item) => (item.mitre || []).map((m) => `${m.technique} ${m.name}`).join("; ");
+      const rows = [];
+      (reportData.findings || []).forEach((finding) => rows.push([
+        "finding", finding.severity, finding.category || "", finding.confidence || "",
+        finding.rule_id || "", finding.line_number ?? "", finding.file || "",
+        finding.timestamp || "", finding.ip || "", finding.username || "",
+        finding.host || "", finding.process || "", "", "", "",
+        mitreIds(finding), mitreNames(finding), finding.title || "",
+        finding.message || "", finding.recommendation || "",
+      ]));
+      alerts.forEach((alert) => rows.push([
+        "line-alert", alert.severity, alert.category || "", alert.confidence || "",
+        alert.rule_id || "", alert.line_number ?? "", alert.file || "",
+        alert.timestamp || "", alert.ip || "", alert.username || "",
+        alert.host || "", alert.process || "", alert.http_method || "",
+        alert.http_path || "", alert.status_code ?? "",
+        mitreIds(alert), mitreNames(alert), alert.title || "",
+        alert.message || "", alert.recommendation || "",
+      ]));
+      return evidenceCaveats() + csvLine(header) + "\r\n" + rows.map(csvLine).join("\r\n") + "\r\n";
+    };
+    const buildStatisticsCsv = () => {
+      const header = [
+        "field", "label", "value", "count", "percent", "present", "missing",
+        "distinct", "distinct_is_minimum",
+      ];
+      const rows = [];
+      const statistics = reportData.statistics || {};
+      const fields = (statistics.fields && statistics.fields.fields) || [];
+      fields.forEach((field) => {
+        const minimum = field.distinct_is_minimum ? "yes" : "no";
+        if (!field.top.length) {
+          rows.push([field.field, field.label, "", "", "", field.present, field.missing, field.distinct, minimum]);
+          return;
+        }
+        field.top.forEach((row) => rows.push([
+          field.field, field.label, row.value, row.count, row.percent,
+          field.present, field.missing, field.distinct, minimum,
+        ]));
+        if (field.other_count) {
+          rows.push([
+            field.field, field.label, "(outside shown top values)", field.other_count, "",
+            field.present, field.missing, field.distinct, minimum,
+          ]);
+        }
+      });
+      const crossHeader = [
+        "row_field", "row_value", "col_field", "col_value", "count", "row_total", "grand_total",
+      ];
+      const crossRows = [];
+      (statistics.crosstabs || []).forEach((cross) => {
+        cross.rows.forEach((row) => {
+          cross.cols.forEach((col, index) => {
+            crossRows.push([
+              cross.row_field, row.value, cross.col_field, col, row.cells[index],
+              row.total, cross.grand_total,
+            ]);
+          });
+        });
+      });
+      let text = evidenceCaveats() + csvLine(header) + "\r\n" + rows.map(csvLine).join("\r\n") + "\r\n";
+      if (crossRows.length) {
+        text += "\r\n" + csvLine(crossHeader) + "\r\n" + crossRows.map(csvLine).join("\r\n") + "\r\n";
+      }
+      return text;
+    };
+    const buildRecordsCsv = () => {
+      const header = [
+        "line_number", "file", "timestamp", "level", "source", "ip", "username", "host",
+        "process", "http_method", "http_path", "status_code", "message", "message_truncated",
+      ];
+      const rows = logRecords.map((row) => [
+        row.line_number, row.file || "", row.timestamp || "", row.level || "", row.source || "",
+        row.ip || "", row.username || "", row.host || "", row.process || "",
+        row.http_method || "", row.http_path || "", row.status_code ?? "",
+        row.message || "", row.message_truncated ? "yes" : "no",
+      ]);
+      let text = evidenceCaveats();
+      if (reportData.event_rows_truncated) {
+        text += `# Interactive record sample: first ${logRecords.length} of ${reportSummary.parsed_entries} parsed records. Aggregate totals elsewhere in this report remain exact.\r\n`;
+      }
+      return text + csvLine(header) + "\r\n" + rows.map(csvLine).join("\r\n") + "\r\n";
+    };
+    const exporters = {
+      json: () => ({
+        name: `${safeBaseName(exportBaseName)}-report.json`,
+        mime: "application/json",
+        text: JSON.stringify(reportData, null, 2) + "\n",
+      }),
+      findings: () => ({
+        name: `${safeBaseName(exportBaseName)}-findings.csv`,
+        mime: "text/csv;charset=utf-8",
+        text: "\ufeff" + buildFindingsCsv(),
+      }),
+      statistics: () => ({
+        name: `${safeBaseName(exportBaseName)}-field-statistics.csv`,
+        mime: "text/csv;charset=utf-8",
+        text: "\ufeff" + buildStatisticsCsv(),
+      }),
+      records: () => ({
+        name: `${safeBaseName(exportBaseName)}-records.csv`,
+        mime: "text/csv;charset=utf-8",
+        text: "\ufeff" + buildRecordsCsv(),
+      }),
+    };
+    document.querySelectorAll("[data-export]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const build = exporters[button.dataset.export];
+        if (!build) return;
+        try {
+          const file = build();
+          downloadFile(file.name, file.mime, file.text);
+          if (exportNote) {
+            const capped = reportSummary.suspicious_events !== alerts.length
+              ? ` Evidence is capped: ${alerts.length} of ${reportSummary.suspicious_events} alert matches are included.`
+              : "";
+            exportNote.textContent = `Saved ${file.name}.${capped}`;
+          }
+        } catch (error) {
+          if (exportNote) {
+            exportNote.textContent = `Could not build that export: ${error.message}`;
+          }
+        }
+      });
+    });
+    document.querySelectorAll(".btn-copy-hash").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const text = btn.dataset.copy;
+        if (!text) return;
+        navigator.clipboard.writeText(text).then(() => {
+          const orig = btn.textContent;
+          btn.textContent = "Copied!";
+          setTimeout(() => { btn.textContent = orig; }, 2000);
+        }).catch(() => {});
+      });
+    });
+  </script>
+{% endblock %}

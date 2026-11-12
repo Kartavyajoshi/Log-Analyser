@@ -1,0 +1,116 @@
+{#-
+  _icons.html - inline SVG icon macros for the log-analysis dashboard.
+
+  No external dependencies: no icon font, no CDN, no JavaScript, no CSS.
+  Every glyph is pure inline SVG drawn with stroke="currentColor" and fill="none",
+  so it inherits the surrounding text colour and current font-size context.
+
+  Usage (import the module, then call one of the two macros):
+      import "_icons.html" as icons          -- per-log-source glyph
+      icons.source_icon(log.source, 16)      -- generic UI glyph
+      icons.ui_icon('shield', 18)
+
+  The raw inner markup lives in the `icons` dict below; each macro emits the
+  shared svg wrapper. Inner markup is emitted with the `safe` filter so Jinja
+  does not HTML-escape the tags (escaped markup would print as visible text
+  instead of rendering shapes). Icons are decorative: aria-hidden="true" and
+  no title element, because a visible text label always accompanies them.
+-#}
+
+{#- ------------------------------------------------------------------ #}
+{#- 1. Icon key -> raw inner SVG markup (all geometry stays in 0..24)  #}
+{#- ------------------------------------------------------------------ #}
+{% set icons = {
+  'file':      '<path d="M14 2.5H7a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7.5z"/><polyline points="14 2.5 14 7.5 19 7.5"/>',
+  'globe':     '<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><line x1="3" y1="12" x2="21" y2="12"/>',
+  'server':    '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><line x1="7" y1="7.5" x2="9" y2="7.5"/><line x1="7" y1="16.5" x2="9" y2="16.5"/>',
+  'key':       '<circle cx="7.5" cy="12" r="3.5"/><line x1="11" y1="12" x2="20.5" y2="12"/><line x1="17.5" y1="12" x2="17.5" y2="15"/><line x1="20.5" y1="12" x2="20.5" y2="15"/>',
+  'terminal':  '<rect x="2.5" y="4" width="19" height="16" rx="2"/><polyline points="6.5 9 9.5 12 6.5 15"/><line x1="12" y1="15" x2="17" y2="15"/>',
+  'laptop':    '<rect x="4" y="5" width="16" height="11" rx="1.5"/><line x1="9.5" y1="16" x2="14.5" y2="16"/><line x1="2" y1="19" x2="22" y2="19"/>',
+  'window':    '<rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="12" y1="9" x2="12" y2="20"/>',
+  'phone':     '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><line x1="10.5" y1="18.5" x2="13.5" y2="18.5"/>',
+  'braces':    '<path d="M9.5 3.5c-2.2 0-2.2 1.8-2.2 3.6 0 2.4-.5 3.9-2.8 4.9 2.3 1 2.8 2.5 2.8 4.9 0 1.8 0 3.6 2.2 3.6"/><path d="M14.5 3.5c2.2 0 2.2 1.8 2.2 3.6 0 2.4.5 3.9 2.8 4.9-2.3 1-2.8 2.5-2.8 4.9 0 1.8 0 3.6-2.2 3.6"/>',
+  'cloud':     '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9z"/>',
+  'bolt':      '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10"/>',
+  'nodes':     '<circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/><line x1="10.8" y1="7.2" x2="6.2" y2="15.8"/><line x1="13.2" y1="7.2" x2="17.8" y2="15.8"/><line x1="7.5" y1="18" x2="16.5" y2="18"/>',
+  'disk':      '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.66 3.58 3 8 3s8-1.34 8-3V6"/><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/>',
+  'chip':      '<rect x="6" y="6" width="12" height="12" rx="2"/><line x1="9.5" y1="2.5" x2="9.5" y2="6"/><line x1="14.5" y1="2.5" x2="14.5" y2="6"/><line x1="9.5" y1="18" x2="9.5" y2="21.5"/><line x1="14.5" y1="18" x2="14.5" y2="21.5"/><line x1="2.5" y1="9.5" x2="6" y2="9.5"/><line x1="2.5" y1="14.5" x2="6" y2="14.5"/><line x1="18" y1="9.5" x2="21.5" y2="9.5"/><line x1="18" y1="14.5" x2="21.5" y2="14.5"/>',
+  'heart':     '<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>',
+  'shuffle':   '<path d="M3 7h3.5L17 17h4"/><path d="M3 17h3.5L17 7h4"/><polyline points="18 4 21 7 18 10"/><polyline points="18 14 21 17 18 20"/>',
+  'mail':      '<rect x="2.5" y="5" width="19" height="14" rx="2"/><polyline points="3.5 7 12 13 20.5 7"/>',
+  'wrench':    '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+  'shield':    '<path d="M12 2.5 4.5 5.5v6c0 4.6 3.2 8.4 7.5 9.9 4.3-1.5 7.5-5.3 7.5-9.9v-6z"/>',
+  'alert':     '<path d="M12 3.5 21.5 20H2.5z"/><line x1="12" y1="9.5" x2="12" y2="14"/><circle cx="12" cy="17.2" r="0.85"/>',
+  'clock':     '<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12.5 16 14.5"/>',
+  'hash':      '<line x1="9" y1="3.5" x2="7.5" y2="20.5"/><line x1="16.5" y1="3.5" x2="15" y2="20.5"/><line x1="3.5" y1="9" x2="20.5" y2="9"/><line x1="3.5" y1="15" x2="20.5" y2="15"/>',
+  'search':    '<circle cx="10.5" cy="10.5" r="6.5"/><line x1="15.3" y1="15.3" x2="21" y2="21"/>',
+  'chart':     '<line x1="3.5" y1="20.5" x2="20.5" y2="20.5"/><rect x="5.5" y="14" width="3.5" height="6.5" rx="1"/><rect x="10.5" y="9.5" width="3.5" height="11" rx="1"/><rect x="15.5" y="16.5" width="3.5" height="4" rx="1"/>',
+  'list':      '<line x1="8.5" y1="6.5" x2="20.5" y2="6.5"/><line x1="8.5" y1="12" x2="20.5" y2="12"/><line x1="8.5" y1="17.5" x2="20.5" y2="17.5"/><circle cx="4.5" cy="6.5" r="1.2"/><circle cx="4.5" cy="12" r="1.2"/><circle cx="4.5" cy="17.5" r="1.2"/>',
+  'eye':       '<path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  'clipboard': '<rect x="5.5" y="4.5" width="13" height="16.5" rx="2"/><rect x="9" y="2.5" width="6" height="4" rx="1.5"/><line x1="9" y1="11.5" x2="15" y2="11.5"/><line x1="9" y1="15.5" x2="15" y2="15.5"/>',
+  'download':  '<path d="M12 3.5v11"/><polyline points="7.5 10.5 12 15 16.5 10.5"/><path d="M4.5 16.5v2.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-2.5"/>',
+  'link':      '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+  'info':      '<circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16.5"/><circle cx="12" cy="7.8" r="0.85"/>',
+
+  'android':   '<rect x="5.4" y="8.6" width="13.2" height="9.4" rx="2.2"/><line x1="8.9" y1="8.6" x2="6.9" y2="5.2"/><line x1="15.1" y1="8.6" x2="17.1" y2="5.2"/><circle cx="6.9" cy="5.2" r="0.75"/><circle cx="17.1" cy="5.2" r="0.75"/><circle cx="9.8" cy="13.2" r="1.05"/><circle cx="14.2" cy="13.2" r="1.05"/>',
+  'windows':   '<rect x="3" y="4.4" width="8.3" height="6.7"/><rect x="12.7" y="4.4" width="8.3" height="6.7"/><rect x="3" y="12.9" width="8.3" height="6.7"/><rect x="12.7" y="12.9" width="8.3" height="6.7"/>',
+  'apple':     '<rect x="9" y="9" width="6" height="6"/><path d="M9 9V7.4A2.4 2.4 0 1 0 6.6 9.8H9"/><path d="M15 9V7.4A2.4 2.4 0 1 1 17.4 9.8H15"/><path d="M9 15v1.6A2.4 2.4 0 1 1 6.6 14.2H9"/><path d="M15 15v1.6A2.4 2.4 0 1 0 17.4 14.2H15"/>',
+  'tux':       '<circle cx="12" cy="7.4" r="3.5"/><path d="M12 11c-2.6 0-4.4 2.3-4.4 5.2 0 2.2 1.8 3.6 4.4 3.6s4.4-1.4 4.4-3.6C16.4 13.3 14.6 11 12 11z"/><circle cx="10.7" cy="7" r="0.6"/><circle cx="13.3" cy="7" r="0.6"/><path d="M11.2 8.8h1.6L12 9.9z"/><ellipse cx="9.1" cy="19.6" rx="1.9" ry="0.9"/><ellipse cx="14.9" cy="19.6" rx="1.9" ry="0.9"/>',
+  'feather':   '<line x1="4.6" y1="19.4" x2="19.4" y2="4.6"/><path d="M19.4 4.6c-4.6 0-8.2 1.6-10 4.5-1.3 2.1-1.2 4.5.1 6 1.7 1.9 4.5 1.7 6.8-.4 3-2.7 3.4-6.5 3.1-10.1z"/><line x1="9.9" y1="14.4" x2="14.8" y2="9.5"/>'
+} %}
+
+{#- ------------------------------------------------------------------ #}
+{#- 2. Log source id -> icon key (unknown ids fall back to 'default')   #}
+{#- ------------------------------------------------------------------ #}
+{% set source_icons = {
+  'web':        'globe',
+  'apache':     'feather',
+  'openssh':    'key',
+  'linux':      'tux',
+  'mac':        'apple',
+  'windows':    'windows',
+  'android':    'android',
+  'json':       'braces',
+  'openstack':  'cloud',
+  'spark':      'bolt',
+  'hadoop':     'nodes',
+  'hdfs':       'disk',
+  'zookeeper':  'nodes',
+  'hpc':        'chip',
+  'bgl':        'server',
+  'healthapp':  'heart',
+  'proxifier':  'shuffle',
+  'thunderbird': 'mail',
+  'custom':     'wrench',
+  'generic':    'file',
+  'default':    'file'
+} %}
+
+{#- ------------------------------------------------------------------ #}
+{#- 3. Allowed UI icon names (anything else falls back to 'info')       #}
+{#- ------------------------------------------------------------------ #}
+{% set ui_icons = ['shield', 'alert', 'clock', 'hash', 'search', 'chart',
+                   'list', 'eye', 'clipboard', 'download', 'link', 'info'] %}
+
+{#- ------------------------------------------------------------------ #}
+{#- 4. Macros                                                          #}
+{#- ------------------------------------------------------------------ #}
+
+{#- Internal helper: emits the shared <svg> wrapper around the raw markup.
+    The wrapper attributes are written literally (never as a variable) so they
+    are byte-identical for every icon regardless of autoescape settings. #}
+{% macro _icon(key, size) -%}
+<svg class="icon" width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">{{ icons.get(key, icons['file']) | safe }}</svg>
+{%- endmacro %}
+
+{#- Log-source glyph. `source` is a source id such as 'apache' or 'hdfs'. #}
+{% macro source_icon(source, size=16) -%}
+{%- set key = source_icons.get(source | string | lower | trim, 'file') -%}
+{{ _icon(key, size) }}
+{%- endmacro %}
+
+{#- Generic UI glyph. Unknown names fall back to 'info'. #}
+{% macro ui_icon(name, size=16) -%}
+{%- set key = name | string | lower | trim -%}
+{{ _icon(key if key in ui_icons else 'info', size) }}
+{%- endmacro %}

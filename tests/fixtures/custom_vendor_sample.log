@@ -1,0 +1,3 @@
+time=2026-10-10T01:02:03Z|host=edge-1|process=worker[42]:|backend unavailable
+time=2026-10-10T01:03:03Z|host=edge-1|process=worker[42]:|service ready
+time=2026-10-10T01:04:03Z|host=edge-2|process=api[19]:|request failed

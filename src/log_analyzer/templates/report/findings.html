@@ -1,0 +1,250 @@
+{% extends "report/base.html" %}
+{% macro mitre_badges(items, compact=false) %}
+  {% if items %}
+  <ul class="mitre-list{% if compact %} mitre-compact{% endif %}">
+    {% for item in items %}
+    <li>
+      <span class="mitre-id">{{ item.technique }}</span>
+      <span class="mitre-name">{{ item.name }}</span>
+      {% if not compact %}<span class="mitre-why">{{ item.justification }}</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+{% endmacro %}
+{% block report_content %}
+    <div class="threat-summary-ribbon" aria-label="Threat summary metrics">
+      <div class="threat-summary-item"><strong>{{ report.findings|length }}</strong> Prioritized Findings</div>
+      <div class="threat-summary-item"><strong>{{ report.summary.suspicious_events }}</strong> Alert Matches</div>
+      {% for sev in ["CRITICAL", "HIGH", "MEDIUM", "LOW"] %}
+        {% set cnt = report.alert_severities.get(sev, 0) %}
+        {% if cnt %}
+        <div class="threat-summary-item"><span class="severity severity-{{ sev|lower }}">{{ sev }}</span> <strong>{{ cnt }}</strong></div>
+        {% endif %}
+      {% endfor %}
+    </div>
+
+    <section class="panel compact-panel" id="findings">
+      <div class="panel-heading"><div><p class="eyebrow">PRIORITIZED REVIEW</p><h2>Findings</h2></div><span class="muted">Heuristic indicators, not confirmed incidents</span></div>
+      {% if report.findings %}
+        <div class="finding-list">
+          {% for finding in report.findings %}
+          <article class="finding finding-{{ finding.severity|lower }}">
+            <div class="finding-top">
+              <span class="severity severity-{{ finding.severity|lower }}">{{ finding.severity }}</span>
+              <span class="category-chip category-{{ finding.category }}">{{ finding.category_label }}</span>
+              <span class="confidence" title="How specific the matching rule is, not how likely an incident is">{{ finding.confidence_label }}</span>
+              {% if finding.count %}<span class="line-pill">{{ finding.count }} event(s)</span>{% endif %}
+              {% if finding.ip %}<span class="ip-pill">{{ finding.ip }}</span>{% endif %}
+              {% if finding.line_number %}<a class="line-pill" href="#alert-line-{{ finding.line_number }}">Open line {{ finding.line_number }}</a>{% endif %}
+            </div>
+            <h3>{{ finding.title }}</h3>
+            <p>{{ finding.message }}</p>
+            {% if finding.rationale %}<p class="rationale"><b>Why this matched:</b> {{ finding.rationale }}</p>{% endif %}
+            {{ mitre_badges(finding.mitre) }}
+            <p class="recommendation"><b>Suggested next step:</b> {{ finding.recommendation }}</p>
+          </article>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="empty-state"><span>✓</span><h3>No aggregate behavior patterns matched</h3><p>Check any line-level alerts below. No aggregate pattern is not proof that the log is benign.</p></div>
+      {% endif %}
+      {% if report.findings_truncated %}<p class="muted">Showing {{ report.findings|length }} of {{ report.summary.findings }} prioritized findings.</p>{% endif %}
+    </section>
+
+    <section class="panel compact-panel" id="alerts">
+      <div class="panel-heading"><div><p class="eyebrow">EVENT EVIDENCE</p><h2>Line-level alerts</h2></div><span class="muted">{{ report.summary.suspicious_events }} matching log lines</span></div>
+      <div class="alert-controls">
+        <div><label class="field-label alert-search-label" for="alert-filter">Search alerts</label>
+            <input class="alert-filter" id="alert-filter" type="search" placeholder="Rule, source, IP, user, host, or request"></div>
+        <div><label class="field-label" for="severity-filter">Severity</label>
+          <select class="alert-filter" id="severity-filter"><option value="">All severities</option><option>CRITICAL</option><option>HIGH</option><option>MEDIUM</option><option>LOW</option></select></div>
+      </div>
+      <div class="severity-filter-chips" role="group" aria-label="Filter alerts by severity">
+        <button type="button" class="filter-chip-btn active" data-sev="">All Severities</button>
+        <button type="button" class="filter-chip-btn" data-sev="CRITICAL">Critical</button>
+        <button type="button" class="filter-chip-btn" data-sev="HIGH">High</button>
+        <button type="button" class="filter-chip-btn" data-sev="MEDIUM">Medium</button>
+        <button type="button" class="filter-chip-btn" data-sev="LOW">Low</button>
+      </div>
+      <p class="muted" id="alert-result-count" aria-live="polite"></p>
+      <div class="finding-list alert-list">
+        {% for event in report.suspicious_events[:100] %}
+        <article id="alert-line-{{ event.line_number }}" class="finding finding-{{ event.severity|lower }} alert-row" data-severity="{{ event.severity }}" data-search="{{ event.rule_id }} {{ event.source }} {{ event.file or '' }} {{ event.ip or '' }} {{ event.username or '' }} {{ event.host or '' }} {{ event.http_method or '' }} {{ event.http_path or '' }} {{ event.message }}">
+          <div class="finding-top"><span class="severity severity-{{ event.severity|lower }}">{{ event.severity }}</span>
+            <span class="category-chip category-{{ event.category }}">{{ event.category_label }}</span>
+            <span class="confidence">{{ event.confidence_label }}</span>
+            <span class="line-pill">Line {{ event.line_number }}</span>
+            {% if event.file %}<span class="line-pill">{{ event.file }}</span>{% endif %}
+            {% if event.source %}<span class="line-pill source-pill">{{ source_icon(event.source, 12) }}{{ event.source }}</span>{% endif %}
+            {% if event.ip %}<span class="ip-pill">{{ event.ip }}</span>{% endif %}
+            {% if event.username %}<span class="line-pill">User {{ event.username }}</span>{% endif %}
+            {% if event.host %}<span class="line-pill">Host {{ event.host }}</span>{% endif %}
+            {% if event.http_method %}<span class="line-pill">{{ event.http_method }} {{ event.http_path }}</span>{% endif %}
+            {% if event.timestamp %}<span class="line-pill">{{ event.timestamp }}</span>{% endif %}
+          </div>
+          <h3>{{ event.title }}</h3><p class="mono">{{ event.message }}</p>
+          {% if event.rationale %}<p class="rationale"><b>Why this matched:</b> {{ event.rationale }}</p>{% endif %}
+          {{ mitre_badges(event.mitre, compact=true) }}
+          {% if event.message_truncated %}<p class="muted">Message preview truncated; the original line was scanned in full.</p>{% endif %}
+          <details class="evidence"><summary>View original log line</summary><pre class="mono">{{ event.evidence }}</pre>
+            {% if event.evidence_truncated %}<p class="muted">Evidence preview is capped at 2,000 characters; the complete line was scanned.</p>{% endif %}
+          </details>
+          <p class="recommendation"><b>Suggested next step:</b> {{ event.recommendation }}</p>
+        </article>
+        {% endfor %}
+      </div>
+      {% if report.suspicious_events|length > 100 %}
+      <button class="button secondary show-more" id="show-more-alerts" type="button">Show 100 more alerts</button>
+      {% endif %}
+      {% if report.alerts_truncated %}<p class="muted">Showing {{ report.suspicious_events|length }} stored evidence rows; {{ report.summary.suspicious_events }} matching lines were scanned. The entire file is scanned and counts are exact; detailed evidence is capped to protect memory.</p>{% endif %}
+      {% if not report.summary.suspicious_events %}
+      <div class="empty-state"><span aria-hidden="true">✓</span><h3>No configured line-level indicators matched</h3><p>The parser scanned the input, but rule-based checks found no matching alert. Review ingestion quality and parser coverage above; this is not proof the activity is benign.</p></div>
+      {% endif %}
+    </section>
+{% endblock %}
+{% block report_scripts %}
+  <script>
+    const reportData = {{ report|tojson }};
+    const alerts = reportData.suspicious_events;
+    const alertFilter = document.getElementById("alert-filter");
+    const severityFilter = document.getElementById("severity-filter");
+    const alertList = document.querySelector(".alert-list");
+    const resultCount = document.getElementById("alert-result-count");
+    const showMore = document.getElementById("show-more-alerts");
+    let visibleLimit = 100;
+    const makeAlertRow = (event) => {
+      const article = document.createElement("article");
+      article.id = `alert-line-${event.line_number}`;
+      article.className = `finding finding-${event.severity.toLowerCase()} alert-row`;
+      article.dataset.severity = event.severity;
+      article.dataset.search = [
+        event.rule_id, event.source, event.file, event.host, event.username, event.ip,
+        event.http_method, event.http_path, event.message, event.evidence
+      ].filter(Boolean).join(" ").toLowerCase();
+      const top = document.createElement("div");
+      top.className = "finding-top";
+      const badge = (text, className) => {
+        const span = document.createElement("span");
+        span.className = className;
+        span.textContent = text;
+        top.append(span);
+      };
+      badge(event.severity, "severity");
+      if (event.category_label) badge(event.category_label, `category-chip category-${event.category}`);
+      if (event.confidence_label) badge(event.confidence_label, "confidence");
+      badge(`Line ${event.line_number}`, "line-pill");
+      if (event.file) badge(event.file, "line-pill");
+      if (event.source) badge(event.source, "line-pill");
+      if (event.ip) badge(event.ip, "ip-pill");
+      if (event.username) badge(`User ${event.username}`, "line-pill");
+      if (event.host) badge(`Host ${event.host}`, "line-pill");
+      if (event.process) badge(`Process ${event.process}`, "line-pill");
+      if (event.http_method) badge(`${event.http_method} ${event.http_path || ""}`, "line-pill");
+      if (event.timestamp) badge(event.timestamp, "line-pill");
+      article.append(top);
+      const title = document.createElement("h3");
+      title.textContent = event.title;
+      article.append(title);
+      const message = document.createElement("p");
+      message.className = "mono";
+      message.textContent = event.message;
+      article.append(message);
+      if (event.rationale) {
+        const rationale = document.createElement("p");
+        rationale.className = "rationale";
+        const label = document.createElement("b");
+        label.textContent = "Why this matched: ";
+        rationale.append(label, document.createTextNode(event.rationale));
+        article.append(rationale);
+      }
+      if (event.mitre && event.mitre.length) {
+        const list = document.createElement("ul");
+        list.className = "mitre-list mitre-compact";
+        event.mitre.forEach((mapping) => {
+          const item = document.createElement("li");
+          const id = document.createElement("span");
+          id.className = "mitre-id";
+          id.textContent = mapping.technique;
+          const name = document.createElement("span");
+          name.className = "mitre-name";
+          name.textContent = mapping.name;
+          item.append(id, name);
+          list.append(item);
+        });
+        article.append(list);
+      }
+      if (event.message_truncated) {
+        const warning = document.createElement("p");
+        warning.className = "muted";
+        warning.textContent = "Message preview truncated; the original line was scanned in full.";
+        article.append(warning);
+      }
+      const details = document.createElement("details");
+      details.className = "evidence";
+      const summary = document.createElement("summary");
+      summary.textContent = "View original log line";
+      const evidence = document.createElement("pre");
+      evidence.className = "mono";
+      evidence.textContent = event.evidence || "";
+      details.append(summary, evidence);
+      if (event.evidence_truncated) {
+        const warning = document.createElement("p");
+        warning.className = "muted";
+        warning.textContent = "Evidence preview is capped at 2,000 characters; the complete line was scanned.";
+        details.append(warning);
+      }
+      article.append(details);
+      const recommendation = document.createElement("p");
+      recommendation.className = "recommendation";
+      const label = document.createElement("b");
+      label.textContent = "Suggested next step: ";
+      recommendation.append(label, document.createTextNode(event.recommendation));
+      article.append(recommendation);
+      return article;
+    };
+    const updateAlerts = () => {
+      if (!alertFilter || !severityFilter || !alertList) return;
+      const query = alertFilter.value.trim().toLowerCase();
+      const severity = severityFilter.value;
+      const filtered = alerts.filter((event) => {
+        const searchable = [
+          event.rule_id, event.source, event.file, event.host, event.username, event.ip,
+          event.http_method, event.http_path, event.message, event.evidence
+        ].filter(Boolean).join(" ").toLowerCase();
+        return searchable.includes(query) && (!severity || event.severity === severity);
+      });
+      alertList.replaceChildren(...filtered.slice(0, visibleLimit).map(makeAlertRow));
+      if (resultCount) resultCount.textContent =
+        `Showing ${Math.min(filtered.length, visibleLimit)} of ${filtered.length} matching stored alerts`;
+      if (showMore) showMore.hidden = filtered.length <= visibleLimit;
+    };
+    if (alertFilter && severityFilter) {
+      document.querySelectorAll(".filter-chip-btn").forEach((chip) => {
+        chip.addEventListener("click", () => {
+          document.querySelectorAll(".filter-chip-btn").forEach((c) => c.classList.remove("active"));
+          chip.classList.add("active");
+          severityFilter.value = chip.dataset.sev;
+          visibleLimit = 100;
+          updateAlerts();
+        });
+      });
+      alertFilter.addEventListener("input", () => {
+        visibleLimit = 100;
+        updateAlerts();
+      });
+      severityFilter.addEventListener("change", () => {
+        document.querySelectorAll(".filter-chip-btn").forEach((c) => {
+          c.classList.toggle("active", c.dataset.sev === severityFilter.value);
+        });
+        visibleLimit = 100;
+        updateAlerts();
+      });
+      if (showMore) showMore.addEventListener("click", () => {
+        visibleLimit += 100;
+        updateAlerts();
+      });
+      updateAlerts();
+    }
+  </script>
+{% endblock %}
