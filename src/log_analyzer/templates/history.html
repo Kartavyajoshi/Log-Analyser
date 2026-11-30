@@ -1,0 +1,104 @@
+{% from "_icons.html" import source_icon, ui_icon with context %}
+{% extends "base.html" %}
+{% block title %}Session History · Log Analyser{% endblock %}
+{% block content %}
+    <section class="hero" style="margin-bottom:24px">
+      <p class="eyebrow">IN-MEMORY WORKSPACE</p>
+      <h1>Session analysis history</h1>
+      <p class="hero-copy">Up to {{ max_reports }} recent analyses are kept in memory for quick switching and side-by-side comparison. Nothing is written to disk and everything clears when the app restarts.</p>
+    </section>
+
+    {% if items %}
+    <section class="panel compact-panel" style="margin-bottom:16px">
+      <div class="panel-heading">
+        <div>
+          <p class="eyebrow">QUICK COMPARE</p>
+          <h2>Compare two analyses</h2>
+          <p class="muted">Inspect metric deltas, new or resolved findings, and overlapping IPs across two logs.</p>
+        </div>
+        <form action="{{ url_for('history_clear') }}" method="post">
+          <button type="submit" class="button secondary btn-danger-ghost">Clear all history</button>
+        </form>
+      </div>
+      {% if items|length >= 2 %}
+      <form class="compare-picker-form" action="{{ url_for('compare') }}" method="get">
+        <div>
+          <label class="field-label" for="compare-left">Baseline (Left)</label>
+          <select class="record-filter" id="compare-left" name="left">
+            {% for item in items %}
+            <option value="{{ item.report_id }}" {% if loop.index == 2 %}selected{% endif %}>{{ item.filename }} ({{ item.risk_level }} · {{ item.total_lines }} lines)</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="field-label" for="compare-right">Target (Right)</label>
+          <select class="record-filter" id="compare-right" name="right">
+            {% for item in items %}
+            <option value="{{ item.report_id }}" {% if loop.index == 1 %}selected{% endif %}>{{ item.filename }} ({{ item.risk_level }} · {{ item.total_lines }} lines)</option>
+            {% endfor %}
+          </select>
+        </div>
+        <button type="submit" class="button primary">Compare reports →</button>
+      </form>
+      {% else %}
+      <p class="muted quality-note">Run at least two analyses (or launch two sample datasets) to enable side-by-side comparison.</p>
+      {% endif %}
+    </section>
+
+    <section class="panel compact-panel">
+      <div class="panel-heading">
+        <div>
+          <p class="eyebrow">RECENT REPORTS</p>
+          <h2>Stored in this session ({{ items|length }})</h2>
+        </div>
+        <a class="button primary" href="{{ url_for('upload') }}">＋ New analysis</a>
+      </div>
+      <div class="history-grid">
+        {% for item in items %}
+        <article class="history-card">
+          <div class="history-card-head">
+            <div class="history-card-title">
+              <span class="report-source-icon small-source-icon" title="{{ item.primary_format }}">{{ source_icon(item.primary_format, 18) }}</span>
+              <div>
+                <h3><a href="{{ url_for('report_overview', report_id=item.report_id) }}">{{ item.filename }}</a>{% if item.file_count > 1 %} <span class="heading-more">+ {{ item.file_count - 1 }} more</span>{% endif %}</h3>
+                <p class="muted">{{ item.primary_format|upper }} · {{ item.completed_at or 'completed' }}</p>
+              </div>
+            </div>
+            <span class="risk risk-{{ item.risk_level|lower }}"><span class="risk-dot" aria-hidden="true"></span>{{ item.risk_level }}</span>
+          </div>
+          <div class="history-metrics">
+            <span><b>{{ "{:,}".format(item.total_lines) }}</b> lines</span>
+            <span><b>{{ item.parsed_percent }}%</b> parsed</span>
+            <span><b>{{ item.findings_count }}</b> findings</span>
+            <span><b>{{ item.suspicious_events }}</b> alerts</span>
+            <span><b>{{ item.unique_ips }}</b> IPs</span>
+          </div>
+          <div class="history-actions">
+            <a class="button primary btn-xs" href="{{ url_for('report_overview', report_id=item.report_id) }}">Overview</a>
+            <a class="button secondary btn-xs" href="{{ url_for('report_charts', report_id=item.report_id) }}">Charts</a>
+            <a class="button secondary btn-xs" href="{{ url_for('report_findings', report_id=item.report_id) }}">Findings</a>
+            <a class="button secondary btn-xs" href="{{ url_for('report_records', report_id=item.report_id) }}">Records</a>
+            <a class="button secondary btn-xs" href="{{ url_for('report_export_markdown', report_id=item.report_id) }}">Brief (.md)</a>
+            <form action="{{ url_for('report_delete', report_id=item.report_id) }}" method="post" style="margin-left:auto">
+              <button type="submit" class="button secondary btn-xs btn-danger-ghost" aria-label="Remove {{ item.filename }}">Remove</button>
+            </form>
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+    </section>
+    {% else %}
+    <section class="panel compact-panel">
+      <div class="empty-state">
+        <span aria-hidden="true">i</span>
+        <h3>No analyses in memory yet</h3>
+        <p>Upload log files, paste a snippet, or launch one of the built-in sample datasets to start building your session workspace.</p>
+        <div class="hero-actions" style="justify-content:center;margin-top:18px">
+          <a class="button primary" href="{{ url_for('upload') }}">Upload logs</a>
+          <a class="button secondary" href="{{ url_for('sample', sample_name='web') }}">Try Apache Web Sample</a>
+          <a class="button secondary" href="{{ url_for('sample', sample_name='ssh') }}">Try SSH Auth Sample</a>
+        </div>
+      </div>
+    </section>
+    {% endif %}
+{% endblock %}

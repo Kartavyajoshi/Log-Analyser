@@ -10,6 +10,7 @@ from .analyzer import (
     analyze_text,
     parse_log_line,
 )
+from .markdown_export import render_markdown_report
 from .models import AnalysisReport, LogEntry
 from .stats import DEFAULT_TOP_N, FieldStatistics, StatisticsEngine, time_bucket
 
@@ -29,11 +30,12 @@ __all__ = [
     "analyze_text",
     "create_app",
     "parse_log_line",
+    "render_markdown_report",
     "run_gui",
     "time_bucket",
 ]
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 
 def create_app(test_config: dict[str, Any] | None = None) -> Flask:

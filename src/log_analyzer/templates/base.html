@@ -4,6 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Log Analyser{% endblock %}</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("log-analyser-theme");
+        var theme = saved === "dark" ? "dark" : "light";
+        document.documentElement.setAttribute("data-theme", theme);
+        document.documentElement.style.colorScheme = theme;
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
@@ -12,9 +22,17 @@
     <nav class="topbar-links">
       {% block topbar_right %}
       <a class="text-link" href="{{ url_for('upload') }}">＋ New analysis</a>
+      <a class="text-link" href="{{ url_for('history') }}">History{% if history_count %} <span class="nav-badge">{{ history_count }}</span>{% endif %}</a>
+      {% if history_count >= 2 %}
+      <a class="text-link" href="{{ url_for('compare') }}">Compare</a>
+      {% endif %}
       <a class="text-link" href="{{ url_for('docs') }}">Docs</a>
       <span class="topbar-note"><span class="status-dot" aria-hidden="true"></span>Local analysis · Logs are not retained</span>
       {% endblock %}
+      <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Toggle dark or light theme" title="Toggle dark or light theme">
+        <span class="theme-toggle-icon" aria-hidden="true">◐</span>
+        <span class="theme-toggle-label">Theme</span>
+      </button>
     </nav>
   </header>
   <main class="shell{% block shell_class %}{% endblock %}">
@@ -23,6 +41,28 @@
     {% endfor %}
     {% block content %}{% endblock %}
   </main>
+  <script>
+    (function () {
+      const toggle = document.getElementById("theme-toggle");
+      if (!toggle) return;
+      const syncLabel = () => {
+        const current = document.documentElement.getAttribute("data-theme") || "light";
+        const label = toggle.querySelector(".theme-toggle-label");
+        const icon = toggle.querySelector(".theme-toggle-icon");
+        if (label) label.textContent = current === "dark" ? "Light" : "Dark";
+        if (icon) icon.textContent = current === "dark" ? "☀" : "☾";
+      };
+      syncLabel();
+      toggle.addEventListener("click", () => {
+        const current = document.documentElement.getAttribute("data-theme") || "light";
+        const next = current === "dark" ? "light" : "dark";
+        document.documentElement.setAttribute("data-theme", next);
+        document.documentElement.style.colorScheme = next;
+        try { localStorage.setItem("log-analyser-theme", next); } catch (e) {}
+        syncLabel();
+      });
+    })();
+  </script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

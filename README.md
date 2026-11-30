@@ -37,9 +37,31 @@ $env:LOG_ANALYSER_PORT = "5050"; log-analyser-web
 ```
 
 The bind address is intentionally fixed to `127.0.0.1` and is not configurable, so the dashboard
-is reachable only from this machine. Upload one or more files (up to 20 at a time); they are
-analyzed together, and every record is attributed to the file it came from so that "line 1"
-is never ambiguous.
+is reachable only from this machine. You can:
+
+- **Drag and drop or select multiple files** (up to 20 at a time); they are analyzed together,
+  and every record is attributed to the file it came from so that "line 1" is never ambiguous.
+- **Paste raw log snippets** directly via the *Paste log snippet* tab with live format detection.
+- **Launch built-in sample datasets** (Apache Web Access, Linux SSH & Auth, Application JSON) in
+  one click to explore the full portal immediately.
+- **Switch between Light and Dark themes** using the topbar toggle (persisted in `localStorage`).
+- **Revisit and compare reports** in [Session History](/history) (`/history`) and
+  [Side-by-Side Comparison](/compare) (`/compare`), which track up to 25 recent in-memory
+  analyses with metric deltas, finding diffs, and IP overlap.
+
+## Screenshots
+
+| Workspace & Upload (Drag & Drop / Paste) | Report Overview & Triage |
+| :---: | :---: |
+| ![Workspace Home](docs/screenshots/workspace-home.png) | ![Report Overview](docs/screenshots/report-overview.png) |
+
+| Analytics & Charts (Dark Mode) | Threat Findings & MITRE ATT&CK |
+| :---: | :---: |
+| ![Analytics Charts Dark Mode](docs/screenshots/report-charts-dark.png) | ![Threat Findings](docs/screenshots/report-findings.png) |
+
+| Interactive Log Records & Inspector | Side-by-Side Report Comparison |
+| :---: | :---: |
+| ![Records Explorer](docs/screenshots/report-records.png) | ![Side-by-Side Comparison](docs/screenshots/report-compare.png) |
 
 ## Command-line use
 
@@ -47,6 +69,8 @@ is never ambiguous.
 log-analyser .\server.log
 log-analyser .\access.log .\access.log.1 .\error.log   # several files, one report
 log-analyser .\server.log --json                       # full report to stdout
+log-analyser .\server.log --markdown                   # executive Markdown brief to stdout
+log-analyser .\server.log --markdown -o .\brief.md     # write Markdown brief to a file
 log-analyser .\server.log --fields 5                   # top 5 values for every field
 log-analyser .\server.log --limit 20                   # more findings in text output
 python -m log_analyzer .\server.log
@@ -54,7 +78,8 @@ python -m log_analyzer .\server.log
 
 The CLI streams files from disk and has **no application-level size cap** (available memory,
 disk, and runtime still apply). `--fields` prints the same field statistics the dashboard shows,
-and the text report also lists cross-reference summaries.
+`--markdown` generates a shareable executive brief, `-o` / `--output` writes any output format
+directly to a UTF-8 file, and the text report also lists cross-reference summaries.
 
 ## Desktop GUI
 
@@ -224,8 +249,8 @@ intrusion.
 
 ## Exports
 
-The report page exports four downloads, generated **in your browser** from the data the page
-already renders, so nothing is uploaded to produce them:
+The report page exports structured files **in your browser** (or directly from the in-memory
+session) so nothing is transmitted externally:
 
 - **Report (JSON)** — the complete report: summary, exact aggregates, findings, alerts, field
   statistics, cross-references, and every truncation flag.
@@ -233,6 +258,11 @@ already renders, so nothing is uploaded to produce them:
   rule, line, file, time, address, user, host, process, and recommended step.
 - **Field statistics (CSV)** — every field's top values plus the cross-reference grid.
 - **Log records (CSV)** — the bounded interactive record sample.
+- **Brief (Markdown)** — a human-readable executive brief (`/report/<id>/export.md`, also
+  available via CLI `--markdown`) containing summary metrics, narrative, triage, findings, IP
+  activity, SHA-256 integrity digests, and caveats.
+- **Print / PDF** — print-optimized layout (`@media print`) that hides navigation chrome for
+  clean PDF export from the browser.
 
 CSV exports begin with `#` metadata lines recording what was scanned and whether evidence was
 capped, so an exported file keeps the same caveats as the report it came from. Values are quoted
@@ -327,10 +357,19 @@ current request-size, execution-time, and filesystem constraints first, lower
 short by execution-time limits. Keep secrets out of source control: the app needs none — the
 session key is generated at startup.
 
-## Development
+## Development & Build
 
 ```powershell
+$env:PYTHONPATH = "src"
 python -m unittest discover -s tests
+# or:
+pytest -v
+```
+
+Build a distributable wheel package:
+
+```powershell
+python -m pip wheel --no-build-isolation --no-deps -w dist .
 ```
 
 The suite covers parsers and field extraction, the rule catalog and its invariants (unique ids,
@@ -339,6 +378,5 @@ defense-evasion detections, the statistics and cross-reference engine and its ca
 extraction and its cheap gates, entity timelines, timeline-quality signals, evidence-integrity
 digests, the plain-language narrative and triage, robustness against hostile input, template data
 integrity, streaming and exact totals, bounded memory and evidence behaviour, multi-file
-attribution, upload validation, HTML escaping, report rendering, and exports. The sample log
-collection in `sample_log_files-master` is used as regression data and is useful for manual
-checks.
+attribution, upload validation, HTML escaping, report rendering, session history and comparison,
+Markdown brief export, and CLI/CSV/JSON exports.

@@ -39,6 +39,14 @@
         <div class="advanced-filter-rules" id="record-filter-rules" aria-live="polite"></div>
       </div>
       <p class="muted record-result-count" id="record-result-count" aria-live="polite"></p>
+      <div class="record-inspector" id="record-inspector" hidden>
+        <div class="record-inspector-head">
+          <div><p class="eyebrow">SELECTED RECORD</p><h3 id="inspector-title">Line details</h3></div>
+          <button type="button" class="button secondary btn-xs" id="close-inspector">Close</button>
+        </div>
+        <dl class="inspector-grid" id="inspector-fields"></dl>
+        <pre class="mono inspector-message" id="inspector-message"></pre>
+      </div>
       <div class="table-wrap record-table-wrap">
         <table class="report-table" id="record-table">
           <thead><tr>
@@ -80,7 +88,13 @@
     const recordFilterRules = document.getElementById("record-filter-rules");
     const recordFilterLogic = document.getElementById("record-filter-logic");
     const addRecordRule = document.getElementById("add-record-rule");
+    const recordInspector = document.getElementById("record-inspector");
+    const inspectorTitle = document.getElementById("inspector-title");
+    const inspectorFields = document.getElementById("inspector-fields");
+    const inspectorMessage = document.getElementById("inspector-message");
+    const closeInspector = document.getElementById("close-inspector");
     const recordTotal = {{ report.summary.parsed_entries }};
+    let selectedLineNumber = null;
     let recordLimit = 50;
     let recordSort = "line_number";
     let recordSortDirection = 1;
@@ -274,6 +288,8 @@
       const rows = visible.map((row) => {
         const tableRow = document.createElement("tr");
         tableRow.dataset.lineNumber = String(row.line_number);
+        tableRow.className = "record-data-row" + (selectedLineNumber === row.line_number ? " is-selected" : "");
+        tableRow.tabIndex = 0;
         fields.forEach((field) => tableRow.append(recordCell(row, field)));
         return tableRow;
       });
@@ -350,17 +366,64 @@
       renderRecords();
       recordSearch?.focus();
     });
+    const openInspector = (row) => {
+      if (!recordInspector || !inspectorTitle || !inspectorFields || !inspectorMessage) return;
+      selectedLineNumber = row.line_number;
+      inspectorTitle.textContent = `Line ${row.line_number}${row.file ? ` · ${row.file}` : ""}`;
+      const pairs = [
+        ["Timestamp", row.timestamp],
+        ["Level", row.level],
+        ["Source", row.source],
+        ["IP Address", row.ip],
+        ["User", row.username],
+        ["Host", row.host],
+        ["Process", row.process],
+        ["HTTP Request", [row.http_method, row.http_path].filter(Boolean).join(" ") || null],
+        ["HTTP Status", row.status_code],
+      ];
+      if (row.extra && typeof row.extra === "object") {
+        Object.entries(row.extra).forEach(([k, v]) => {
+          if (v !== null && v !== undefined && v !== "") pairs.push([`extra.${k}`, v]);
+        });
+      }
+      inspectorFields.replaceChildren(...pairs.filter(([, v]) => v !== null && v !== undefined && v !== "").map(([k, v]) => {
+        const wrap = document.createElement("div");
+        const dt = document.createElement("dt");
+        dt.textContent = k;
+        const dd = document.createElement("dd");
+        dd.textContent = String(v);
+        wrap.append(dt, dd);
+        return wrap;
+      }));
+      inspectorMessage.textContent = row.message || "—";
+      recordInspector.hidden = false;
+      recordBody?.querySelectorAll("tr.record-data-row").forEach((tr) => {
+        tr.classList.toggle("is-selected", Number(tr.dataset.lineNumber) === selectedLineNumber);
+      });
+    };
+    closeInspector?.addEventListener("click", () => {
+      selectedLineNumber = null;
+      if (recordInspector) recordInspector.hidden = true;
+      recordBody?.querySelectorAll("tr.record-data-row.is-selected").forEach((tr) => tr.classList.remove("is-selected"));
+    });
     recordBody?.addEventListener("click", (event) => {
       const target = event.target;
-      if (!(target instanceof HTMLButtonElement) || !target.dataset.pivot) return;
-      const field = target.dataset.pivot;
-      const value = target.textContent || "";
-      if (field === "level" && recordLevel) recordLevel.value = value;
-      else if (field === "source" && recordSource) recordSource.value = value;
-      else if (field === "status_code" && recordStatus) recordStatus.value = value;
-      else if (recordSearch) recordSearch.value = value;
-      recordLimit = 50;
-      renderRecords();
+      if (target instanceof HTMLButtonElement && target.dataset.pivot) {
+        const field = target.dataset.pivot;
+        const value = target.textContent || "";
+        if (field === "level" && recordLevel) recordLevel.value = value;
+        else if (field === "source" && recordSource) recordSource.value = value;
+        else if (field === "status_code" && recordStatus) recordStatus.value = value;
+        else if (recordSearch) recordSearch.value = value;
+        recordLimit = 50;
+        renderRecords();
+        return;
+      }
+      const tr = target instanceof Element ? target.closest("tr.record-data-row") : null;
+      if (!tr) return;
+      const lineNo = Number(tr.dataset.lineNumber);
+      const found = logRecords.find((item) => item.line_number === lineNo);
+      if (found) openInspector(found);
     });
     showMoreRecords?.addEventListener("click", () => {
       recordLimit += 50;

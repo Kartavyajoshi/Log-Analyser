@@ -87,6 +87,10 @@
         <button class="button secondary" type="button" data-export="findings">Findings &amp; alerts (CSV)</button>
         <button class="button secondary" type="button" data-export="statistics">Field statistics (CSV)</button>
         <button class="button secondary" type="button" data-export="records">Log records (CSV)</button>
+        {% if report_id %}
+        <a class="button secondary" href="{{ url_for('report_export_markdown', report_id=report_id) }}">Brief (Markdown)</a>
+        {% endif %}
+        <button class="button secondary" type="button" id="print-report-btn" onclick="window.print()">Print / PDF</button>
       </div>
       <p class="muted quality-note" id="export-note" role="status" aria-live="polite"></p>
     </section>

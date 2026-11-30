@@ -1,10 +1,5 @@
 {% extends "base.html" %}
 {% block title %}Log analysis workspace · Log Analyser{% endblock %}
-{% block topbar_right %}
-<a class="text-link" href="{{ url_for('upload') }}">Upload</a>
-<a class="text-link" href="{{ url_for('docs') }}">Docs</a>
-<span class="topbar-note"><span class="status-dot" aria-hidden="true"></span>Local analysis · Logs are not retained</span>
-{% endblock %}
 {% block content %}
     <section class="hero home-hero">
       <div>
@@ -14,6 +9,9 @@
         <div class="hero-actions">
           <a class="button primary" href="#upload-section"><span class="button-label">Upload logs below</span><span aria-hidden="true"> ↓</span></a>
           <a class="button secondary" href="{{ url_for('docs') }}">Documentation</a>
+          {% if history_count %}
+          <a class="button secondary" href="{{ url_for('history') }}">Session History ({{ history_count }})</a>
+          {% endif %}
         </div>
       </div>
       <div class="hero-assurance"><span class="assurance-mark" aria-hidden="true">✓</span><span><strong>Private by default</strong><small>Analysis runs in this app. Log contents are not sent to AI services.</small></span></div>
@@ -23,323 +21,27 @@
       <div class="notice error" role="alert">{{ error }}</div>
     {% endif %}
 
-    <section class="panel upload-panel" id="upload-section">
-      <div class="panel-heading upload-heading">
-        <div><p class="eyebrow">LOCAL LOG ANALYSIS</p><h2>Choose log files</h2><p class="muted">Files are analyzed on this computer and are not saved by the app.</p></div>
-        <span class="size-badge">{% if max_upload_bytes %}Web upload limit {{ (max_upload_bytes / 1048576)|round(0)|int }} MiB{% else %}No web upload limit configured{% endif %}</span>
-      </div>
-      <form action="{{ url_for('analyze') }}" method="post" enctype="multipart/form-data">
-        <input type="hidden" name="redirect" value="true">
-        <label class="field-label" for="log_file">Upload log files</label>
-        <div class="upload-control">
-          <input id="log_file" name="log_file" type="file" required multiple aria-describedby="file-help">
-          <span id="file-help">Up to {{ max_upload_files }} files · analyzed together, line by line · local only</span>
-          <ul class="selected-file-list" id="selected-file-list" aria-live="polite"></ul>
-        </div>
-        <section class="format-assist" id="format-assist" aria-label="Log format detection" hidden>
-          <p class="format-detection-status" id="format-detection-status" role="status" aria-live="polite"></p>
-          <div id="format-choice-wrap" hidden>
-            <label class="field-label" for="log-format">Format not fully recognized — choose a parser</label>
-            <select class="record-filter" id="log-format" name="log_format">
-              <option value="auto" selected>Automatic detection</option>
-              <option value="">Choose how to continue…</option>
-              <option value="generic">Keep best-effort generic parsing</option>
-              <option value="custom">Build a custom parser from a sample line</option>
-              <optgroup label="Known log families">
-                <option value="web">Apache / Nginx access or error logs</option>
-                <option value="linux">Linux syslog / SSH</option>
-                <option value="openssh">OpenSSH authentication logs</option>
-                <option value="windows">Windows event / CBS logs</option>
-                <option value="android">Android logcat</option>
-                <option value="json">JSON lines</option>
-                <option value="apache">Apache error logs</option>
-                <option value="mac">macOS system logs</option>
-                <option value="hadoop">Hadoop</option>
-                <option value="hdfs">HDFS</option>
-                <option value="spark">Spark</option>
-                <option value="zookeeper">ZooKeeper</option>
-                <option value="openstack">OpenStack</option>
-                <option value="bgl">BGL</option>
-                <option value="hpc">HPC</option>
-                <option value="healthapp">HealthApp</option>
-                <option value="proxifier">Proxifier</option>
-                <option value="thunderbird">Thunderbird</option>
-              </optgroup>
-            </select>
-          </div>
-          <div class="custom-format-panel" id="custom-format-panel" hidden>
-            <label class="field-label" for="custom-sample-select">Choose an example line</label>
-            <select class="record-filter" id="custom-sample-select"></select>
-            <label class="field-label generated-pattern-label" for="custom-pattern-preview">Generated regex preview</label>
-            <textarea id="custom-pattern-preview" rows="3" readonly spellcheck="false" aria-describedby="custom-pattern-help"></textarea>
-            <p class="muted" id="custom-pattern-help">Review the sample and generated named fields. The pattern is generated locally and is not executed as code.</p>
-            <label class="custom-confirm"><input id="custom-confirm" type="checkbox"> I reviewed this parser and want to use it for matching lines.</label>
-            <input id="custom-pattern" name="custom_pattern" type="hidden">
-            <input id="custom-sample" name="custom_sample" type="hidden">
-          </div>
-        </section>
-        <div class="form-footer">
-          <p>The app streams the selected files one at a time, line by line. Available memory, disk space, and processing time still depend on this computer and operating system. The command-line tool analyzes local files without a web upload cap.</p>
-          <div class="submit-action">
-            <p id="analyze-status" class="muted" role="status" aria-live="polite" hidden></p>
-            <button class="button primary" type="submit" disabled><span class="button-label">Analyze logs</span><span aria-hidden="true">→</span></button>
-          </div>
-        </div>
-      </form>
-    </section>
+{% include "_upload_panel.html" %}
 
-    <section class="panel compact-panel sample-datasets-panel" aria-label="Sample log datasets">
-      <div class="panel-heading">
-        <div>
-          <p class="eyebrow">QUICK START · DEMO DATASETS</p>
-          <h2>Try sample logs in one click</h2>
-          <p class="muted">Test the full multi-page portal immediately with real operational and security scenarios.</p>
-        </div>
-      </div>
-      <div class="sample-cards-grid">
-        <article class="sample-card">
-          <div class="sample-card-head">
-            <span class="sample-badge sample-badge-web">WEB SERVER</span>
-            <span class="risk risk-high"><span class="risk-dot" aria-hidden="true"></span>HIGH PRIORITY</span>
-          </div>
-          <h3>Apache Web Access Log</h3>
-          <p class="sample-desc">87 records · SQL injection attacks, directory traversal, and SSRF scanner detection with MITRE ATT&amp;CK mappings.</p>
-          <a class="button primary btn-sample" href="{{ url_for('sample', sample_name='web') }}">Launch Web Analysis →</a>
-        </article>
-
-        <article class="sample-card">
-          <div class="sample-card-head">
-            <span class="sample-badge sample-badge-linux">LINUX AUTH</span>
-            <span class="risk risk-high"><span class="risk-dot" aria-hidden="true"></span>HIGH PRIORITY</span>
-          </div>
-          <h3>Linux SSH &amp; Auth Log</h3>
-          <p class="sample-desc">49 records · SSH brute-force credential attacks, reverse shell execution, and anti-forensic bash history tampering.</p>
-          <a class="button primary btn-sample" href="{{ url_for('sample', sample_name='ssh') }}">Launch SSH Analysis →</a>
-        </article>
-
-        <article class="sample-card">
-          <div class="sample-card-head">
-            <span class="sample-badge sample-badge-json">MICROSERVICE</span>
-            <span class="risk risk-low"><span class="risk-dot" aria-hidden="true"></span>LOW PRIORITY</span>
-          </div>
-          <h3>Application JSON Log</h3>
-          <p class="sample-desc">80 records · Structured JSON logs showing latency spikes, database timeouts, and circuit breaker health.</p>
-          <a class="button primary btn-sample" href="{{ url_for('sample', sample_name='microservice') }}">Launch JSON Analysis →</a>
-        </article>
-      </div>
-    </section>
+{% include "_sample_cards.html" %}
 
     <section class="how-it-works" aria-label="How it works">
       <p class="eyebrow">HOW IT WORKS</p>
       <div class="steps-grid">
-        <article class="step-card"><span class="step-number">1</span><h3>Upload logs</h3><p>Select one or more log files from your machine. Files are streamed and never uploaded to any cloud service.</p></article>
-        <article class="step-card"><span class="step-number">2</span><h3>Auto-detect format</h3><p>The analyser samples the file to identify the log format, or lets you choose and customize parsers.</p></article>
-        <article class="step-card"><span class="step-number">3</span><h3>Multi-route report</h3><p>Examine findings, visual charts, interactive records table, and forensics across dedicated views.</p></article>
+        <article class="step-card"><span class="step-number">1</span><h3>Upload or paste logs</h3><p>Drag and drop log files or paste raw lines directly. Inputs are streamed locally and never sent to any cloud service.</p></article>
+        <article class="step-card"><span class="step-number">2</span><h3>Auto-detect format</h3><p>The analyser samples the input to identify the log format, or lets you build a custom regex parser from a sample line.</p></article>
+        <article class="step-card"><span class="step-number">3</span><h3>Investigate &amp; compare</h3><p>Examine findings, visual charts, interactive records, forensics, and side-by-side report comparisons.</p></article>
       </div>
     </section>
 
     <section class="capabilities" aria-label="Analysis features">
       <article><span class="cap-icon" aria-hidden="true">01</span><div><h3>Broad format support</h3><p>Common web, Linux, Windows, Android, SSH, and distributed-system logs, with generic fallback parsing.</p></div></article>
-      <article><span class="cap-icon" aria-hidden="true">02</span><div><h3>Explainable signals</h3><p>Rule-based detections include severity, supporting lines, and suggested investigation steps.</p></div></article>
-      <article><span class="cap-icon" aria-hidden="true">03</span><div><h3>Investigation dashboard</h3><p>Explore time patterns, sources, errors, and line-level evidence across dedicated routes.</p></div></article>
+      <article><span class="cap-icon" aria-hidden="true">02</span><div><h3>Explainable signals</h3><p>Rule-based detections include severity, supporting lines, MITRE ATT&amp;CK mappings, and suggested next steps.</p></div></article>
+      <article><span class="cap-icon" aria-hidden="true">03</span><div><h3>Investigation &amp; exports</h3><p>Export JSON, RFC 4180 CSVs, or Markdown briefs, compare analyses side-by-side, and print clean incident summaries.</p></div></article>
     </section>
 
     <footer class="workspace-footer"><span>Log Analyser</span><span>Heuristic findings are leads to investigate, not proof of compromise.</span></footer>
 {% endblock %}
 {% block scripts %}
-  <script>
-    const analysisForm = document.querySelector(".upload-panel form");
-    const fileInput = document.getElementById("log_file");
-    const submitButton = analysisForm?.querySelector('button[type="submit"]');
-    const analyzeStatus = document.getElementById("analyze-status");
-    const formatAssist = document.getElementById("format-assist");
-    const formatStatus = document.getElementById("format-detection-status");
-    const formatChoiceWrap = document.getElementById("format-choice-wrap");
-    const formatChoice = document.getElementById("log-format");
-    const customFormatPanel = document.getElementById("custom-format-panel");
-    const customSampleSelect = document.getElementById("custom-sample-select");
-    const customPatternPreview = document.getElementById("custom-pattern-preview");
-    const customConfirm = document.getElementById("custom-confirm");
-    const customPattern = document.getElementById("custom-pattern");
-    const customSample = document.getElementById("custom-sample");
-    const detectUrl = {{ url_for("detect_format")|tojson }};
-    const selectedFileList = document.getElementById("selected-file-list");
-    const maxUploadFiles = {{ max_upload_files }};
-    let genericSamples = [];
-    const formatBytes = (bytes) => {
-      if (bytes < 1024) return `${bytes} B`;
-      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
-      return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
-    };
-    const renderSelectedFiles = () => {
-      if (!selectedFileList) return;
-      const files = Array.from(fileInput?.files || []);
-      selectedFileList.replaceChildren(...files.map((file, index) => {
-        const item = document.createElement("li");
-        const name = document.createElement("span");
-        name.className = "selected-file-name";
-        name.textContent = `${index === 0 ? "Sampled for format: " : ""}${file.name}`;
-        const size = document.createElement("span");
-        size.className = "selected-file-size";
-        size.textContent = formatBytes(file.size);
-        item.append(name, size);
-        return item;
-      }));
-    };
-    const setFormatError = (message) => {
-      formatStatus.textContent = message;
-      formatStatus.classList.add("format-detection-error");
-      formatAssist.hidden = false;
-      formatChoiceWrap.hidden = false;
-      formatChoice.required = true;
-      formatChoice.value = "";
-      submitButton.disabled = false;
-    };
-    const refreshFormatChoice = () => {
-      const useCustom = formatChoice.value === "custom";
-      customFormatPanel.hidden = !useCustom;
-      customConfirm.disabled = !useCustom;
-      if (!useCustom) {
-        customConfirm.checked = false;
-        customPattern.value = "";
-        customSample.value = "";
-      }
-      if (useCustom && customSampleSelect.options.length) {
-        customConfirm.disabled = true;
-        customSampleSelect.dispatchEvent(new Event("change"));
-      }
-    };
-    const loadGeneratedPattern = async () => {
-      const sample = genericSamples.find((item) =>
-        String(item.line_number) === customSampleSelect.value
-      );
-      if (!sample || !sample.pattern) {
-        customPatternPreview.value = "";
-        customPattern.value = "";
-        customSample.value = "";
-        customConfirm.disabled = true;
-        return;
-      }
-      const response = await fetch(detectUrl, {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({sample_line: sample.text}),
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Could not generate a custom pattern.");
-      customPatternPreview.value = result.pattern;
-      customPattern.value = result.pattern;
-      customSample.value = sample.text;
-      customConfirm.checked = false;
-      customConfirm.disabled = false;
-    };
-    const inspectSelectedFile = async () => {
-      renderSelectedFiles();
-      if (!fileInput.files?.length) {
-        submitButton.disabled = true;
-        formatAssist.hidden = true;
-        formatChoice.required = false;
-        return;
-      }
-      if (fileInput.files.length > maxUploadFiles) {
-        setFormatError(
-          `${fileInput.files.length} files were selected, but at most ${maxUploadFiles} `
-          + "can be analyzed at once. Remove some files and try again."
-        );
-        formatChoiceWrap.hidden = true;
-        formatChoice.required = false;
-        return;
-      }
-      submitButton.disabled = true;
-      analyzeStatus.hidden = false;
-      analyzeStatus.textContent = "Checking a small sample to identify the format…";
-      formatAssist.hidden = false;
-      formatChoiceWrap.hidden = true;
-      formatChoice.required = false;
-      formatChoice.value = "auto";
-      customFormatPanel.hidden = true;
-      customConfirm.checked = false;
-      customConfirm.disabled = true;
-      formatStatus.classList.remove("format-detection-error");
-      try {
-        const sample = await fileInput.files[0].slice(0, 256 * 1024).text();
-        const response = await fetch(detectUrl, {
-          method: "POST",
-          headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({sample_text: sample}),
-        });
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error || "Format detection failed.");
-        genericSamples = result.generic_samples || [];
-        const sourceSummary = Object.entries(result.sources || {})
-          .map(([name, count]) => `${name}: ${count}`).join(" · ");
-        const fileNote = fileInput.files.length > 1
-          ? ` Sample taken from “${fileInput.files[0].name}”; all ${fileInput.files.length} files will be scanned.`
-          : " The complete file will be scanned after you continue.";
-        formatStatus.textContent = result.parsed
-          ? `Sample checked: ${result.recognized} recognized, ${result.generic} generic`
-            + (sourceSummary ? ` (${sourceSummary})` : "")
-            + "." + fileNote
-          : "No non-empty log records were found in the sample.";
-
-        if (result.uncertain) {
-          formatChoiceWrap.hidden = false;
-          formatChoice.required = true;
-          formatChoice.value = "";
-          customSampleSelect.replaceChildren();
-          genericSamples.filter((item) => item.pattern).forEach((item) => {
-            const option = document.createElement("option");
-            option.value = String(item.line_number);
-            option.textContent = `Line ${item.line_number}: ${item.text.slice(0, 110)}`
-              + (item.truncated ? " (sample too long for auto-pattern)" : "");
-            customSampleSelect.append(option);
-          });
-          if (genericSamples.every((item) => !item.pattern)) {
-            const option = document.createElement("option");
-            option.value = "";
-            option.textContent = "No safe sample available — choose a known format or generic parsing";
-            customSampleSelect.append(option);
-          }
-        }
-        submitButton.disabled = false;
-        analyzeStatus.hidden = true;
-      } catch (error) {
-        setFormatError(`Could not inspect the sample: ${error.message}`);
-        analyzeStatus.hidden = true;
-      }
-    };
-    fileInput?.addEventListener("change", inspectSelectedFile);
-    formatChoice?.addEventListener("change", refreshFormatChoice);
-    customSampleSelect?.addEventListener("change", () => {
-      customConfirm.disabled = true;
-      loadGeneratedPattern().catch((error) => {
-        formatStatus.textContent = error.message;
-        customPatternPreview.value = "";
-        customPattern.value = "";
-        customSample.value = "";
-        customConfirm.disabled = true;
-      });
-    });
-    customConfirm?.addEventListener("change", () => {
-      submitButton.disabled = formatChoice.value === "custom" && !customConfirm.checked;
-    });
-    if (analysisForm) {
-      analysisForm.addEventListener("submit", (event) => {
-        if (formatChoice.required && !formatChoice.value) {
-          event.preventDefault();
-          formatChoice.focus();
-          return;
-        }
-        if (formatChoice.value === "custom" && !customConfirm.checked) {
-          event.preventDefault();
-          customConfirm.focus();
-          return;
-        }
-        submitButton.disabled = true;
-        submitButton.querySelector(".button-label").textContent = "Analyzing logs…";
-        analyzeStatus.hidden = false;
-        analyzeStatus.textContent = "Scanning the complete file line by line and preparing the analysis.";
-      });
-    }
-  </script>
+{% include "_upload_scripts.html" %}
 {% endblock %}

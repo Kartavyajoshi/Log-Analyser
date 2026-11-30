@@ -79,10 +79,11 @@
           <article class="chart-card">
             <h3>{{ chart.title }} <span class="chart-total">{{ chart_total.value }} {{ chart.unit }}</span></h3>
             {% for label, count in chart.data.items() %}
+            {% set bar_key = (label|string)|lower %}
             <div class="bar-row">
-              <span class="bar-label">{{ label }}</span>
+              <span class="bar-label" title="{{ label }}">{{ label }}</span>
               <div class="bar-track" role="img" aria-label="{{ label }}: {{ count }}">
-                <span class="bar-fill" style="width: {{ (count / chart_max * 100)|round|int }}%"></span>
+                <span class="bar-fill bar-fill-{{ bar_key }}" style="width: {{ (count / chart_max * 100)|round|int }}%"></span>
               </div>
               <span class="bar-value">{{ count }} <small>{{ (count / chart_total.value * 100)|round(1) }}%</small></span>
             </div>

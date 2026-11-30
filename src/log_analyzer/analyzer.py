@@ -1321,6 +1321,7 @@ def _analyze_stream(
                     "http_path": entry.http_path,
                     "status_code": entry.status_code,
                     "file": entry.file,
+                    "extra": dict(entry.extra),
                     "message": entry.message[:500],
                     "message_truncated": len(entry.message) > 500,
                 }
