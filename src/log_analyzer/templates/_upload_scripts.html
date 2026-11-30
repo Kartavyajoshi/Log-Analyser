@@ -1,0 +1,308 @@
+  <script>
+    const analysisForm = document.querySelector(".upload-panel form");
+    const fileInput = document.getElementById("log_file");
+    const dropZone = document.getElementById("drop-zone");
+    const clearFilesBtn = document.getElementById("clear-files-btn");
+    const submitButton = analysisForm?.querySelector('button[type="submit"]');
+    const analyzeStatus = document.getElementById("analyze-status");
+    const formatAssist = document.getElementById("format-assist");
+    const formatStatus = document.getElementById("format-detection-status");
+    const formatChoiceWrap = document.getElementById("format-choice-wrap");
+    const formatChoice = document.getElementById("log-format");
+    const customFormatPanel = document.getElementById("custom-format-panel");
+    const customSampleSelect = document.getElementById("custom-sample-select");
+    const customPatternPreview = document.getElementById("custom-pattern-preview");
+    const customConfirm = document.getElementById("custom-confirm");
+    const customPattern = document.getElementById("custom-pattern");
+    const customSample = document.getElementById("custom-sample");
+    const detectUrl = {{ url_for("detect_format")|tojson }};
+    const selectedFileList = document.getElementById("selected-file-list");
+    const maxUploadFiles = {{ max_upload_files }};
+    const modeTabs = document.querySelectorAll(".mode-tab");
+    const fileModePanel = document.getElementById("file-mode-panel");
+    const pasteModePanel = document.getElementById("paste-mode-panel");
+    const pasteTextarea = document.getElementById("paste-log-text");
+    const pasteFilename = document.getElementById("paste-filename");
+    const pasteMeta = document.getElementById("paste-meta");
+    const applyPasteBtn = document.getElementById("apply-paste-btn");
+    const pasteSampleBtn = document.getElementById("paste-sample-btn");
+    let currentMode = "files";
+    let genericSamples = [];
+    const formatBytes = (bytes) => {
+      if (bytes < 1024) return `${bytes} B`;
+      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
+      return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
+    };
+    const renderSelectedFiles = () => {
+      if (!selectedFileList) return;
+      const files = Array.from(fileInput?.files || []);
+      if (clearFilesBtn) clearFilesBtn.hidden = files.length === 0;
+      selectedFileList.replaceChildren(...files.map((file, index) => {
+        const item = document.createElement("li");
+        const name = document.createElement("span");
+        name.className = "selected-file-name";
+        name.textContent = `${index === 0 ? "Sampled for format: " : ""}${file.name}`;
+        const size = document.createElement("span");
+        size.className = "selected-file-size";
+        size.textContent = formatBytes(file.size);
+        item.append(name, size);
+        return item;
+      }));
+    };
+    const setFormatError = (message) => {
+      formatStatus.textContent = message;
+      formatStatus.classList.add("format-detection-error");
+      formatAssist.hidden = false;
+      formatChoiceWrap.hidden = false;
+      formatChoice.required = true;
+      formatChoice.value = "";
+      submitButton.disabled = false;
+    };
+    const refreshFormatChoice = () => {
+      const useCustom = formatChoice.value === "custom";
+      customFormatPanel.hidden = !useCustom;
+      customConfirm.disabled = !useCustom;
+      if (!useCustom) {
+        customConfirm.checked = false;
+        customPattern.value = "";
+        customSample.value = "";
+      }
+      if (useCustom && customSampleSelect.options.length) {
+        customConfirm.disabled = true;
+        customSampleSelect.dispatchEvent(new Event("change"));
+      }
+    };
+    const loadGeneratedPattern = async () => {
+      const sample = genericSamples.find((item) =>
+        String(item.line_number) === customSampleSelect.value
+      );
+      if (!sample || !sample.pattern) {
+        customPatternPreview.value = "";
+        customPattern.value = "";
+        customSample.value = "";
+        customConfirm.disabled = true;
+        return;
+      }
+      const response = await fetch(detectUrl, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({sample_line: sample.text}),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not generate a custom pattern.");
+      customPatternPreview.value = result.pattern;
+      customPattern.value = result.pattern;
+      customSample.value = sample.text;
+      customConfirm.checked = false;
+      customConfirm.disabled = false;
+    };
+    const inspectSelectedFile = async () => {
+      renderSelectedFiles();
+      if (!fileInput.files?.length) {
+        submitButton.disabled = true;
+        formatAssist.hidden = true;
+        formatChoice.required = false;
+        return;
+      }
+      if (fileInput.files.length > maxUploadFiles) {
+        setFormatError(
+          `${fileInput.files.length} files were selected, but at most ${maxUploadFiles} `
+          + "can be analyzed at once. Remove some files and try again."
+        );
+        formatChoiceWrap.hidden = true;
+        formatChoice.required = false;
+        return;
+      }
+      submitButton.disabled = true;
+      analyzeStatus.hidden = false;
+      analyzeStatus.textContent = "Checking a small sample to identify the format…";
+      formatAssist.hidden = false;
+      formatChoiceWrap.hidden = true;
+      formatChoice.required = false;
+      formatChoice.value = "auto";
+      customFormatPanel.hidden = true;
+      customConfirm.checked = false;
+      customConfirm.disabled = true;
+      formatStatus.classList.remove("format-detection-error");
+      try {
+        const sample = await fileInput.files[0].slice(0, 256 * 1024).text();
+        const response = await fetch(detectUrl, {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({sample_text: sample}),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Format detection failed.");
+        genericSamples = result.generic_samples || [];
+        const sourceSummary = Object.entries(result.sources || {})
+          .map(([name, count]) => `${name}: ${count}`).join(" · ");
+        const fileNote = fileInput.files.length > 1
+          ? ` Sample taken from “${fileInput.files[0].name}”; all ${fileInput.files.length} files will be scanned.`
+          : " The complete input will be scanned after you continue.";
+        formatStatus.textContent = result.parsed
+          ? `Sample checked: ${result.recognized} recognized, ${result.generic} generic`
+            + (sourceSummary ? ` (${sourceSummary})` : "")
+            + "." + fileNote
+          : "No non-empty log records were found in the sample.";
+
+        if (result.uncertain) {
+          formatChoiceWrap.hidden = false;
+          formatChoice.required = true;
+          formatChoice.value = "";
+          customSampleSelect.replaceChildren();
+          genericSamples.filter((item) => item.pattern).forEach((item) => {
+            const option = document.createElement("option");
+            option.value = String(item.line_number);
+            option.textContent = `Line ${item.line_number}: ${item.text.slice(0, 110)}`
+              + (item.truncated ? " (sample too long for auto-pattern)" : "");
+            customSampleSelect.append(option);
+          });
+          if (genericSamples.every((item) => !item.pattern)) {
+            const option = document.createElement("option");
+            option.value = "";
+            option.textContent = "No safe sample available — choose a known format or generic parsing";
+            customSampleSelect.append(option);
+          }
+        }
+        submitButton.disabled = false;
+        analyzeStatus.hidden = true;
+      } catch (error) {
+        setFormatError(`Could not inspect the sample: ${error.message}`);
+        analyzeStatus.hidden = true;
+      }
+    };
+    const attachPastedTextAsFile = () => {
+      if (!pasteTextarea || !fileInput) return false;
+      const text = pasteTextarea.value;
+      if (!text.trim()) {
+        fileInput.value = "";
+        inspectSelectedFile();
+        return false;
+      }
+      const rawName = (pasteFilename?.value || "pasted-logs.log").trim() || "pasted-logs.log";
+      const file = new File([text], rawName, {type: "text/plain"});
+      const dt = new DataTransfer();
+      dt.items.add(file);
+      fileInput.files = dt.files;
+      inspectSelectedFile();
+      return true;
+    };
+    const updatePasteMeta = () => {
+      if (!pasteTextarea || !pasteMeta) return;
+      const text = pasteTextarea.value;
+      const lines = text ? text.split(/\r?\n/).length : 0;
+      const bytes = new Blob([text]).size;
+      pasteMeta.textContent = `${lines} line(s) · ${formatBytes(bytes)}`;
+    };
+    modeTabs.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        const mode = tab.dataset.inputMode;
+        if (!mode || mode === currentMode) return;
+        currentMode = mode;
+        modeTabs.forEach((t) => {
+          const active = t.dataset.inputMode === mode;
+          t.classList.toggle("active", active);
+          t.setAttribute("aria-selected", active ? "true" : "false");
+        });
+        if (fileModePanel) fileModePanel.hidden = mode !== "files";
+        if (pasteModePanel) pasteModePanel.hidden = mode !== "paste";
+        if (mode === "paste") {
+          updatePasteMeta();
+          if (pasteTextarea?.value.trim()) attachPastedTextAsFile();
+          else {
+            fileInput.value = "";
+            inspectSelectedFile();
+          }
+          pasteTextarea?.focus();
+        } else {
+          fileInput.value = "";
+          inspectSelectedFile();
+        }
+      });
+    });
+    if (dropZone && fileInput) {
+      ["dragenter", "dragover"].forEach((evtName) => {
+        dropZone.addEventListener(evtName, (event) => {
+          event.preventDefault();
+          dropZone.classList.add("is-dragover");
+        });
+      });
+      ["dragleave", "drop"].forEach((evtName) => {
+        dropZone.addEventListener(evtName, (event) => {
+          event.preventDefault();
+          dropZone.classList.remove("is-dragover");
+        });
+      });
+      dropZone.addEventListener("drop", (event) => {
+        const files = event.dataTransfer?.files;
+        if (!files || !files.length) return;
+        const dt = new DataTransfer();
+        Array.from(files).forEach((f) => dt.items.add(f));
+        fileInput.files = dt.files;
+        inspectSelectedFile();
+      });
+    }
+    clearFilesBtn?.addEventListener("click", () => {
+      if (fileInput) fileInput.value = "";
+      inspectSelectedFile();
+    });
+    let pasteTimer = null;
+    pasteTextarea?.addEventListener("input", () => {
+      updatePasteMeta();
+      clearTimeout(pasteTimer);
+      pasteTimer = setTimeout(() => {
+        if (currentMode === "paste") attachPastedTextAsFile();
+      }, 450);
+    });
+    applyPasteBtn?.addEventListener("click", () => {
+      attachPastedTextAsFile();
+    });
+    pasteSampleBtn?.addEventListener("click", () => {
+      if (!pasteTextarea) return;
+      pasteTextarea.value = [
+        '203.0.113.42 - - [12/Nov/2026:14:22:05 +0000] "GET /login?user=admin%27%20OR%201=1-- HTTP/1.1" 200 1024',
+        '203.0.113.42 - - [12/Nov/2026:14:22:08 +0000] "GET /.env HTTP/1.1" 404 196',
+        '203.0.113.42 - - [12/Nov/2026:14:22:11 +0000] "GET /../../etc/passwd HTTP/1.1" 403 142',
+        '198.51.100.10 - alice [12/Nov/2026:14:22:20 +0000] "GET /api/health HTTP/1.1" 200 84'
+      ].join("\n");
+      if (pasteFilename) pasteFilename.value = "sample-snippet.log";
+      updatePasteMeta();
+      attachPastedTextAsFile();
+    });
+    fileInput?.addEventListener("change", inspectSelectedFile);
+    formatChoice?.addEventListener("change", refreshFormatChoice);
+    customSampleSelect?.addEventListener("change", () => {
+      customConfirm.disabled = true;
+      loadGeneratedPattern().catch((error) => {
+        formatStatus.textContent = error.message;
+        customPatternPreview.value = "";
+        customPattern.value = "";
+        customSample.value = "";
+        customConfirm.disabled = true;
+      });
+    });
+    customConfirm?.addEventListener("change", () => {
+      submitButton.disabled = formatChoice.value === "custom" && !customConfirm.checked;
+    });
+    if (analysisForm) {
+      analysisForm.addEventListener("submit", (event) => {
+        if (currentMode === "paste" && (!fileInput.files || !fileInput.files.length)) {
+          attachPastedTextAsFile();
+        }
+        if (formatChoice.required && !formatChoice.value) {
+          event.preventDefault();
+          formatChoice.focus();
+          return;
+        }
+        if (formatChoice.value === "custom" && !customConfirm.checked) {
+          event.preventDefault();
+          customConfirm.focus();
+          return;
+        }
+        submitButton.disabled = true;
+        submitButton.querySelector(".button-label").textContent = "Analyzing logs…";
+        analyzeStatus.hidden = false;
+        analyzeStatus.textContent = "Scanning the complete input line by line and preparing the analysis.";
+      });
+    }
+  </script>

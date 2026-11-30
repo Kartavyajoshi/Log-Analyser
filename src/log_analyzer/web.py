@@ -7,7 +7,7 @@ import uuid
 from contextlib import ExitStack
 from typing import Any, Iterable
 
-from flask import Flask, flash, jsonify, redirect, render_template, request, url_for
+from flask import Flask, Response, flash, jsonify, redirect, render_template, request, url_for
 from werkzeug.exceptions import RequestEntityTooLarge
 
 from .analyzer import analyze_sources
@@ -18,6 +18,7 @@ from .format_detection import (
     generate_custom_regex,
     inspect_log_sample,
 )
+from .markdown_export import render_markdown_report
 
 FORMAT_HINTS = {
     "android", "apache", "bgl", "hadoop", "hdfs", "healthapp", "hpc", "json",
@@ -37,10 +38,169 @@ MAX_UPLOAD_FILES = 20
 DEFAULT_MAX_UPLOAD_BYTES = 256 * 1024 * 1024
 
 MAX_DISPLAY_NAME_LENGTH = 200
+MAX_STORED_REPORTS = 25
 
 # In-memory store for completed analyses. Each entry is:
 # {"report": <dict>, "filename": <str>, "filenames": <list[str]>}
 _reports: dict[str, dict[str, Any]] = {}
+
+
+def _store_report(
+    report_id: str,
+    report_dict: dict[str, Any],
+    filename: str,
+    filenames: list[str],
+) -> None:
+    """Save a completed report in the bounded in-memory workspace store."""
+    _reports[report_id] = {
+        "report": report_dict,
+        "filename": filename,
+        "filenames": list(filenames),
+    }
+    while len(_reports) > MAX_STORED_REPORTS:
+        oldest = next(iter(_reports))
+        del _reports[oldest]
+
+
+def _primary_source(report_dict: dict[str, Any]) -> str:
+    sources = report_dict.get("sources") or {}
+    if not sources:
+        return "generic"
+    return max(sources.items(), key=lambda pair: pair[1])[0]
+
+
+def _history_items() -> list[dict[str, Any]]:
+    """Return newest-first summaries of reports currently held in memory."""
+    items: list[dict[str, Any]] = []
+    for report_id, stored in reversed(list(_reports.items())):
+        report = stored["report"]
+        summary = report.get("summary", {})
+        items.append(
+            {
+                "report_id": report_id,
+                "filename": stored["filename"],
+                "filenames": stored["filenames"],
+                "file_count": len(stored["filenames"]),
+                "primary_format": _primary_source(report),
+                "risk_level": summary.get("risk_level", "LOW"),
+                "total_lines": summary.get("total_lines", 0),
+                "parsed_entries": summary.get("parsed_entries", 0),
+                "parsed_percent": summary.get("parsed_percent", 0),
+                "suspicious_events": summary.get("suspicious_events", 0),
+                "findings_count": summary.get("findings", 0),
+                "unique_ips": summary.get("unique_ips", 0),
+                "completed_at": report.get("analysis_completed_at") or "",
+            }
+        )
+    return items
+
+
+def _compare_reports(
+    left_id: str,
+    left_stored: dict[str, Any],
+    right_id: str,
+    right_stored: dict[str, Any],
+) -> dict[str, Any]:
+    """Build a structured side-by-side comparison between two stored reports."""
+    left_report = left_stored["report"]
+    right_report = right_stored["report"]
+    left_sum = left_report.get("summary", {})
+    right_sum = right_report.get("summary", {})
+
+    metrics = []
+    metric_specs = [
+        ("total_lines", "Lines scanned", ""),
+        ("parsed_entries", "Parsed records", ""),
+        ("parsed_percent", "Parser coverage", "%"),
+        ("warning_error_entries", "Error / warning", ""),
+        ("suspicious_events", "Alert matches", ""),
+        ("findings", "Prioritized findings", ""),
+        ("unique_ips", "Unique IPs", ""),
+    ]
+    for key, label, unit in metric_specs:
+        left_val = left_sum.get(key, 0) or 0
+        right_val = right_sum.get(key, 0) or 0
+        delta = round(right_val - left_val, 1) if isinstance(left_val, float) or isinstance(right_val, float) else right_val - left_val
+        metrics.append(
+            {
+                "key": key,
+                "label": label,
+                "unit": unit,
+                "left": left_val,
+                "right": right_val,
+                "delta": delta,
+            }
+        )
+
+    def finding_map(report_dict: dict[str, Any]) -> dict[str, dict[str, Any]]:
+        mapped: dict[str, dict[str, Any]] = {}
+        for item in report_dict.get("findings") or []:
+            key = f"{item.get('rule_id', '')}:{item.get('ip') or ''}"
+            if key not in mapped:
+                mapped[key] = item
+        return mapped
+
+    left_findings = finding_map(left_report)
+    right_findings = finding_map(right_report)
+    only_left_keys = [k for k in left_findings if k not in right_findings]
+    only_right_keys = [k for k in right_findings if k not in left_findings]
+    shared_keys = [k for k in left_findings if k in right_findings]
+
+    left_ips = set(left_report.get("unique_ips") or [])
+    right_ips = set(right_report.get("unique_ips") or [])
+
+    all_levels = sorted(
+        set((left_report.get("levels") or {}).keys())
+        | set((right_report.get("levels") or {}).keys())
+    )
+    level_rows = [
+        {
+            "level": level,
+            "left": (left_report.get("levels") or {}).get(level, 0),
+            "right": (right_report.get("levels") or {}).get(level, 0),
+        }
+        for level in all_levels
+    ]
+
+    return {
+        "left": {
+            "id": left_id,
+            "filename": left_stored["filename"],
+            "filenames": left_stored["filenames"],
+            "risk_level": left_sum.get("risk_level", "LOW"),
+            "primary_format": _primary_source(left_report),
+            "completed_at": left_report.get("analysis_completed_at") or "",
+        },
+        "right": {
+            "id": right_id,
+            "filename": right_stored["filename"],
+            "filenames": right_stored["filenames"],
+            "risk_level": right_sum.get("risk_level", "LOW"),
+            "primary_format": _primary_source(right_report),
+            "completed_at": right_report.get("analysis_completed_at") or "",
+        },
+        "metrics": metrics,
+        "findings_diff": {
+            "only_left": [left_findings[k] for k in only_left_keys[:50]],
+            "only_right": [right_findings[k] for k in only_right_keys[:50]],
+            "shared": [
+                {"left": left_findings[k], "right": right_findings[k]}
+                for k in shared_keys[:50]
+            ],
+            "only_left_count": len(only_left_keys),
+            "only_right_count": len(only_right_keys),
+            "shared_count": len(shared_keys),
+        },
+        "ips_diff": {
+            "shared": sorted(left_ips & right_ips)[:30],
+            "only_left": sorted(left_ips - right_ips)[:30],
+            "only_right": sorted(right_ips - left_ips)[:30],
+            "shared_count": len(left_ips & right_ips),
+            "only_left_count": len(left_ips - right_ips),
+            "only_right_count": len(right_ips - left_ips),
+        },
+        "level_rows": level_rows,
+    }
 
 
 def max_upload_bytes() -> int | None:
@@ -84,6 +244,10 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     )
     if test_config:
         app.config.update(test_config)
+
+    @app.context_processor
+    def inject_workspace_context():
+        return {"history_count": len(_reports)}
 
     def render_index(error: str | None = None, status: int = 200):
         return (
@@ -164,11 +328,7 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
                 ]
 
         report_id = uuid.uuid4().hex[:12]
-        _reports[report_id] = {
-            "report": report.to_dict(),
-            "filename": display_name,
-            "filenames": [display_name],
-        }
+        _store_report(report_id, report.to_dict(), display_name, [display_name])
         return redirect(url_for("report_overview", report_id=report_id))
 
     @app.errorhandler(RequestEntityTooLarge)
@@ -279,17 +439,14 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
         ]
 
         report_id = uuid.uuid4().hex[:12]
-        _reports[report_id] = {
-            "report": report.to_dict(),
-            "filename": display_names[0],
-            "filenames": display_names,
-        }
+        report_dict = report.to_dict()
+        _store_report(report_id, report_dict, display_names[0], display_names)
         if request.form.get("redirect") == "true":
             return redirect(url_for("report_overview", report_id=report_id))
 
         return render_template(
             "report.html",
-            report=report.to_dict(),
+            report=report_dict,
             filename=display_names[0],
             filenames=display_names,
             report_id=report_id,
@@ -319,6 +476,67 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     @app.get("/report/<report_id>/full")
     def report_full(report_id):
         return _render_report(report_id, "report.html", "all")
+
+    @app.get("/report/<report_id>/export.md")
+    def report_export_markdown(report_id):
+        stored = _reports.get(report_id)
+        if stored is None:
+            flash("That analysis has expired or does not exist. Please upload your logs again.", "error")
+            return redirect(url_for("upload"))
+        md_text = render_markdown_report(stored["report"], title=stored["filename"])
+        base = re.sub(r"[^A-Za-z0-9._-]+", "-", stored["filename"]).strip("-.")[:60] or "log-analysis"
+        return Response(
+            md_text,
+            mimetype="text/markdown; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{base}-brief.md"'},
+        )
+
+    @app.get("/history")
+    def history():
+        return render_template(
+            "history.html",
+            items=_history_items(),
+            max_reports=MAX_STORED_REPORTS,
+        )
+
+    @app.post("/history/clear")
+    def history_clear():
+        _reports.clear()
+        flash("Cleared in-memory analysis history.", "info")
+        return redirect(url_for("history"))
+
+    @app.post("/report/<report_id>/delete")
+    def report_delete(report_id):
+        if report_id in _reports:
+            del _reports[report_id]
+            flash("Removed analysis from in-memory workspace.", "info")
+        return redirect(url_for("history"))
+
+    @app.get("/compare")
+    def compare():
+        items = _history_items()
+        left_id = request.args.get("left", "").strip()
+        right_id = request.args.get("right", "").strip()
+        if not left_id and not right_id and len(items) >= 2:
+            left_id = items[1]["report_id"]
+            right_id = items[0]["report_id"]
+        comparison = None
+        compare_error = None
+        if left_id and right_id:
+            if left_id == right_id:
+                compare_error = "Select two different analyses to compare."
+            elif left_id not in _reports or right_id not in _reports:
+                compare_error = "One or both selected analyses are no longer in memory."
+            else:
+                comparison = _compare_reports(left_id, _reports[left_id], right_id, _reports[right_id])
+        return render_template(
+            "compare.html",
+            items=items,
+            left_id=left_id,
+            right_id=right_id,
+            comparison=comparison,
+            compare_error=compare_error,
+        )
 
     return app
 

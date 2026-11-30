@@ -1,0 +1,93 @@
+    <section class="panel upload-panel" id="upload-section">
+      <div class="panel-heading upload-heading">
+        <div><p class="eyebrow">LOCAL LOG ANALYSIS</p><h2>Choose log files</h2><p class="muted">Files are analyzed on this computer and are not saved by the app.</p></div>
+        <span class="size-badge">{% if max_upload_bytes %}Web upload limit {{ (max_upload_bytes / 1048576)|round(0)|int }} MiB{% else %}No web upload limit configured{% endif %}</span>
+      </div>
+      <div class="input-mode-tabs" role="tablist" aria-label="Log input mode">
+        <button type="button" class="mode-tab active" role="tab" aria-selected="true" data-input-mode="files">Upload files (Drag &amp; Drop)</button>
+        <button type="button" class="mode-tab" role="tab" aria-selected="false" data-input-mode="paste">Paste log snippet</button>
+      </div>
+      <form action="{{ url_for('analyze') }}" method="post" enctype="multipart/form-data">
+        <input type="hidden" name="redirect" value="true">
+        <div id="file-mode-panel">
+          <label class="field-label" for="log_file">Upload log files</label>
+          <div class="upload-control drop-zone" id="drop-zone">
+            <div class="drop-zone-prompt">
+              <span class="drop-zone-badge" aria-hidden="true">LOG</span>
+              <div>
+                <strong>Drag &amp; drop log files here</strong>
+                <span class="muted">or browse from your computer</span>
+              </div>
+            </div>
+            <input id="log_file" name="log_file" type="file" required multiple aria-describedby="file-help">
+            <span id="file-help">Up to {{ max_upload_files }} files · analyzed together, line by line · local only</span>
+            <ul class="selected-file-list" id="selected-file-list" aria-live="polite"></ul>
+            <button type="button" class="button secondary btn-xs clear-files-btn" id="clear-files-btn" hidden>Clear selected files</button>
+          </div>
+        </div>
+        <div id="paste-mode-panel" class="paste-mode-panel" hidden>
+          <div class="paste-header-row">
+            <div>
+              <label class="field-label" for="paste-filename">Display filename</label>
+              <input class="record-filter" id="paste-filename" type="text" value="pasted-logs.log" placeholder="e.g. auth-snippet.log" maxlength="120">
+            </div>
+            <button type="button" class="button secondary btn-xs" id="paste-sample-btn">Insert sample snippet</button>
+          </div>
+          <label class="field-label" for="paste-log-text" style="margin-top:10px">Paste raw log lines</label>
+          <textarea id="paste-log-text" rows="7" spellcheck="false" placeholder="Paste Apache, Nginx, SSH, syslog, Windows, Android, or JSON log lines here..."></textarea>
+          <div class="paste-actions">
+            <span class="muted" id="paste-meta">0 lines · 0 B</span>
+            <button type="button" class="button secondary btn-xs" id="apply-paste-btn">Detect format &amp; prepare</button>
+          </div>
+        </div>
+        <section class="format-assist" id="format-assist" aria-label="Log format detection" hidden>
+          <p class="format-detection-status" id="format-detection-status" role="status" aria-live="polite"></p>
+          <div id="format-choice-wrap" hidden>
+            <label class="field-label" for="log-format">Format not fully recognized — choose a parser</label>
+            <select class="record-filter" id="log-format" name="log_format">
+              <option value="auto" selected>Automatic detection</option>
+              <option value="">Choose how to continue…</option>
+              <option value="generic">Keep best-effort generic parsing</option>
+              <option value="custom">Build a custom parser from a sample line</option>
+              <optgroup label="Known log families">
+                <option value="web">Apache / Nginx access or error logs</option>
+                <option value="linux">Linux syslog / SSH</option>
+                <option value="openssh">OpenSSH authentication logs</option>
+                <option value="windows">Windows event / CBS logs</option>
+                <option value="android">Android logcat</option>
+                <option value="json">JSON lines</option>
+                <option value="apache">Apache error logs</option>
+                <option value="mac">macOS system logs</option>
+                <option value="hadoop">Hadoop</option>
+                <option value="hdfs">HDFS</option>
+                <option value="spark">Spark</option>
+                <option value="zookeeper">ZooKeeper</option>
+                <option value="openstack">OpenStack</option>
+                <option value="bgl">BGL</option>
+                <option value="hpc">HPC</option>
+                <option value="healthapp">HealthApp</option>
+                <option value="proxifier">Proxifier</option>
+                <option value="thunderbird">Thunderbird</option>
+              </optgroup>
+            </select>
+          </div>
+          <div class="custom-format-panel" id="custom-format-panel" hidden>
+            <label class="field-label" for="custom-sample-select">Choose an example line</label>
+            <select class="record-filter" id="custom-sample-select"></select>
+            <label class="field-label generated-pattern-label" for="custom-pattern-preview">Generated regex preview</label>
+            <textarea id="custom-pattern-preview" rows="3" readonly spellcheck="false" aria-describedby="custom-pattern-help"></textarea>
+            <p class="muted" id="custom-pattern-help">Review the sample and generated named fields. The pattern is generated locally and is not executed as code.</p>
+            <label class="custom-confirm"><input id="custom-confirm" type="checkbox"> I reviewed this parser and want to use it for matching lines.</label>
+            <input id="custom-pattern" name="custom_pattern" type="hidden">
+            <input id="custom-sample" name="custom_sample" type="hidden">
+          </div>
+        </section>
+        <div class="form-footer">
+          <p>The app streams the selected files one at a time, line by line. Available memory, disk space, and processing time still depend on this computer and operating system. The command-line tool analyzes local files without a web upload cap.</p>
+          <div class="submit-action">
+            <p id="analyze-status" class="muted" role="status" aria-live="polite" hidden></p>
+            <button class="button primary" type="submit" disabled><span class="button-label">Analyze logs</span><span aria-hidden="true">→</span></button>
+          </div>
+        </div>
+      </form>
+    </section>

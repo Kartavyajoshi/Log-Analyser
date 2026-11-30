@@ -66,6 +66,7 @@
         <button type="button" class="filter-chip-btn" data-sev="HIGH">High</button>
         <button type="button" class="filter-chip-btn" data-sev="MEDIUM">Medium</button>
         <button type="button" class="filter-chip-btn" data-sev="LOW">Low</button>
+        <button type="button" class="filter-chip-btn" id="toggle-all-evidence" style="margin-left:auto">Expand all evidence</button>
       </div>
       <p class="muted" id="alert-result-count" aria-live="polite"></p>
       <div class="finding-list alert-list">
@@ -112,7 +113,9 @@
     const alertList = document.querySelector(".alert-list");
     const resultCount = document.getElementById("alert-result-count");
     const showMore = document.getElementById("show-more-alerts");
+    const toggleEvidenceBtn = document.getElementById("toggle-all-evidence");
     let visibleLimit = 100;
+    let evidenceExpanded = false;
     const makeAlertRow = (event) => {
       const article = document.createElement("article");
       article.id = `alert-line-${event.line_number}`;
@@ -182,12 +185,26 @@
       }
       const details = document.createElement("details");
       details.className = "evidence";
+      if (evidenceExpanded) details.open = true;
       const summary = document.createElement("summary");
       summary.textContent = "View original log line";
+      const evidenceHead = document.createElement("div");
+      evidenceHead.className = "evidence-toolbar";
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.className = "btn-copy-hash";
+      copyBtn.textContent = "Copy raw line";
+      copyBtn.addEventListener("click", () => {
+        navigator.clipboard?.writeText(event.evidence || "").then(() => {
+          copyBtn.textContent = "Copied!";
+          setTimeout(() => { copyBtn.textContent = "Copy raw line"; }, 1800);
+        }).catch(() => {});
+      });
+      evidenceHead.append(copyBtn);
       const evidence = document.createElement("pre");
       evidence.className = "mono";
       evidence.textContent = event.evidence || "";
-      details.append(summary, evidence);
+      details.append(summary, evidenceHead, evidence);
       if (event.evidence_truncated) {
         const warning = document.createElement("p");
         warning.className = "muted";
@@ -243,6 +260,13 @@
       if (showMore) showMore.addEventListener("click", () => {
         visibleLimit += 100;
         updateAlerts();
+      });
+      if (toggleEvidenceBtn) toggleEvidenceBtn.addEventListener("click", () => {
+        evidenceExpanded = !evidenceExpanded;
+        toggleEvidenceBtn.textContent = evidenceExpanded ? "Collapse all evidence" : "Expand all evidence";
+        alertList.querySelectorAll("details.evidence").forEach((el) => {
+          el.open = evidenceExpanded;
+        });
       });
       updateAlerts();
     }

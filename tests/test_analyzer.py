@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
+from unittest import mock
 
 from log_analyzer import (
     analyze_lines,
@@ -1806,6 +1807,133 @@ class LogTypeIconTests(unittest.TestCase):
         response = self.upload("totally unstructured vendor message\n")
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"<svg", response.data)
+
+
+class WorkspaceEnhancementsTests(unittest.TestCase):
+    def setUp(self):
+        from log_analyzer.web import _reports
+
+        _reports.clear()
+        self.client = create_app({"TESTING": True}).test_client()
+
+    def test_markdown_export_includes_summary_findings_integrity_and_caveats(self):
+        from log_analyzer import render_markdown_report
+
+        report = analyze_text(
+            '203.0.113.9 - - [09/Oct/2026:10:12:13 +0000] "GET /.env HTTP/1.1" 404 4\n'
+            '203.0.113.9 - - [09/Oct/2026:10:12:14 +0000] "GET /login?x=1%27%20OR%201=1 HTTP/1.1" 200 12\n'
+        )
+        md = render_markdown_report(report, title="sample-web.log")
+        self.assertIn("# Log Analysis Brief: sample-web.log", md)
+        self.assertIn("## Summary Metrics", md)
+        self.assertIn("## What This Log Shows", md)
+        self.assertIn("## Findings", md)
+        self.assertIn("## Top IP Activity", md)
+        self.assertIn("## Limits & Caveats", md)
+        self.assertIn("203.0.113.9", md)
+
+    def test_cli_markdown_and_output_file(self):
+        from log_analyzer.cli import main as cli_main
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            log_path = Path(tmpdir) / "sample.log"
+            out_path = Path(tmpdir) / "brief.md"
+            log_path.write_text(
+                '198.51.100.7 - - [09/Oct/2026:10:12:13 +0000] "GET /.env HTTP/1.1" 404 4\n',
+                encoding="utf-8",
+            )
+            with mock.patch("sys.argv", ["log-analyser", str(log_path), "--markdown", "--output", str(out_path)]):
+                exit_code = cli_main()
+            self.assertEqual(exit_code, 0)
+            written = out_path.read_text(encoding="utf-8")
+            self.assertIn("# Log Analysis Brief:", written)
+            self.assertIn("198.51.100.7", written)
+
+    def test_web_history_compare_delete_and_clear(self):
+        from log_analyzer.web import _reports
+
+        resp1 = self.client.post(
+            "/analyze",
+            data={
+                "redirect": "true",
+                "log_file": (
+                    io.BytesIO(b"2026-10-09T10:00:00Z INFO baseline healthy\n"),
+                    "baseline.log",
+                ),
+            },
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(resp1.status_code, 302)
+        resp2 = self.client.post(
+            "/analyze",
+            data={
+                "redirect": "true",
+                "log_file": (
+                    io.BytesIO(
+                        b'203.0.113.50 - - [09/Oct/2026:10:12:13 +0000] "GET /.env HTTP/1.1" 404 4\n'
+                    ),
+                    "incident.log",
+                ),
+            },
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(resp2.status_code, 302)
+        ids = list(_reports.keys())
+        self.assertEqual(len(ids), 2)
+
+        history_page = self.client.get("/history")
+        self.assertEqual(history_page.status_code, 200)
+        self.assertIn(b"baseline.log", history_page.data)
+        self.assertIn(b"incident.log", history_page.data)
+
+        compare_page = self.client.get(f"/compare?left={ids[0]}&right={ids[1]}")
+        self.assertEqual(compare_page.status_code, 200)
+        self.assertIn(b"Summary comparison", compare_page.data)
+        self.assertIn(b"203.0.113.50", compare_page.data)
+
+        delete_resp = self.client.post(f"/report/{ids[0]}/delete", follow_redirects=True)
+        self.assertEqual(delete_resp.status_code, 200)
+        self.assertEqual(len(_reports), 1)
+
+        clear_resp = self.client.post("/history/clear", follow_redirects=True)
+        self.assertEqual(clear_resp.status_code, 200)
+        self.assertEqual(len(_reports), 0)
+
+    def test_web_markdown_export_route_downloads_brief(self):
+        from log_analyzer.web import _reports
+
+        self.client.post(
+            "/analyze",
+            data={
+                "redirect": "true",
+                "log_file": (
+                    io.BytesIO(b"Failed password for root from 192.0.2.55\n"),
+                    "auth.log",
+                ),
+            },
+            content_type="multipart/form-data",
+        )
+        report_id = list(_reports.keys())[-1]
+        export_resp = self.client.get(f"/report/{report_id}/export.md")
+        self.assertEqual(export_resp.status_code, 200)
+        self.assertIn("text/markdown", export_resp.content_type)
+        self.assertIn(b"# Log Analysis Brief: auth.log", export_resp.data)
+
+    def test_event_rows_preserve_extra_fields(self):
+        report = analyze_text(
+            "2026-10-09 10:00:00,123 INFO [main] org.apache.hadoop.Test: starting\n"
+        )
+        self.assertTrue(report.event_rows)
+        self.assertIn("extra", report.event_rows[0])
+        self.assertEqual(report.event_rows[0]["extra"].get("thread"), "main")
+
+    def test_home_and_upload_pages_render_drag_drop_paste_and_theme_toggle(self):
+        for route in ("/", "/upload"):
+            page = self.client.get(route)
+            self.assertEqual(page.status_code, 200)
+            self.assertIn(b"drop-zone", page.data)
+            self.assertIn(b"paste-log-text", page.data)
+            self.assertIn(b"theme-toggle", page.data)
 
 
 def cross_tabs(statistics):

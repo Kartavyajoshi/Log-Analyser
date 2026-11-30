@@ -1,0 +1,182 @@
+{% from "_icons.html" import source_icon, ui_icon with context %}
+{% extends "base.html" %}
+{% block title %}Compare Reports · Log Analyser{% endblock %}
+{% block content %}
+    <nav class="portal-breadcrumb" aria-label="Portal navigation">
+      <a href="{{ url_for('index') }}" class="breadcrumb-item">{{ ui_icon('file', 13) }} Home</a>
+      <span class="breadcrumb-sep" aria-hidden="true">/</span>
+      <a href="{{ url_for('history') }}" class="breadcrumb-item">History</a>
+      <span class="breadcrumb-sep" aria-hidden="true">/</span>
+      <span class="breadcrumb-item breadcrumb-active">Compare</span>
+    </nav>
+
+    <section class="hero" style="margin-bottom:20px">
+      <p class="eyebrow">SIDE-BY-SIDE COMPARISON</p>
+      <h1>Compare log analyses</h1>
+      <p class="hero-copy">Contrast traffic volume, risk posture, security findings, and observed IP addresses across two in-memory analyses.</p>
+    </section>
+
+    <section class="panel compact-panel" style="margin-bottom:16px">
+      <div class="panel-heading">
+        <div><p class="eyebrow">SELECT REPORTS</p><h2>Choose baseline and target</h2></div>
+      </div>
+      {% if items|length >= 2 %}
+      <form class="compare-picker-form" action="{{ url_for('compare') }}" method="get">
+        <div>
+          <label class="field-label" for="compare-left">Baseline (Left)</label>
+          <select class="record-filter" id="compare-left" name="left">
+            {% for item in items %}
+            <option value="{{ item.report_id }}" {% if item.report_id == left_id %}selected{% endif %}>{{ item.filename }} ({{ item.risk_level }} · {{ item.total_lines }} lines)</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="field-label" for="compare-right">Target (Right)</label>
+          <select class="record-filter" id="compare-right" name="right">
+            {% for item in items %}
+            <option value="{{ item.report_id }}" {% if item.report_id == right_id %}selected{% endif %}>{{ item.filename }} ({{ item.risk_level }} · {{ item.total_lines }} lines)</option>
+            {% endfor %}
+          </select>
+        </div>
+        <button type="submit" class="button primary">Update comparison</button>
+      </form>
+      {% else %}
+      <p class="muted quality-note">You need at least two analyzed logs in memory to compare. <a href="{{ url_for('upload') }}" class="text-link">Upload or run another analysis</a>.</p>
+      {% endif %}
+      {% if compare_error %}
+      <div class="notice error" role="alert" style="margin-top:12px;margin-bottom:0">{{ compare_error }}</div>
+      {% endif %}
+    </section>
+
+    {% if comparison %}
+    <section class="compare-banner-grid">
+      <article class="panel compact-panel compare-side-card">
+        <div class="history-card-head">
+          <div class="history-card-title">
+            <span class="report-source-icon small-source-icon">{{ source_icon(comparison.left.primary_format, 18) }}</span>
+            <div>
+              <p class="eyebrow">BASELINE (LEFT)</p>
+              <h3><a href="{{ url_for('report_overview', report_id=comparison.left.id) }}">{{ comparison.left.filename }}</a></h3>
+            </div>
+          </div>
+          <span class="risk risk-{{ comparison.left.risk_level|lower }}"><span class="risk-dot" aria-hidden="true"></span>{{ comparison.left.risk_level }}</span>
+        </div>
+      </article>
+      <article class="panel compact-panel compare-side-card">
+        <div class="history-card-head">
+          <div class="history-card-title">
+            <span class="report-source-icon small-source-icon">{{ source_icon(comparison.right.primary_format, 18) }}</span>
+            <div>
+              <p class="eyebrow">TARGET (RIGHT)</p>
+              <h3><a href="{{ url_for('report_overview', report_id=comparison.right.id) }}">{{ comparison.right.filename }}</a></h3>
+            </div>
+          </div>
+          <span class="risk risk-{{ comparison.right.risk_level|lower }}"><span class="risk-dot" aria-hidden="true"></span>{{ comparison.right.risk_level }}</span>
+        </div>
+      </article>
+    </section>
+
+    <section class="panel compact-panel" style="margin-top:14px">
+      <div class="panel-heading">
+        <div><p class="eyebrow">METRIC DELTAS</p><h2>Summary comparison</h2></div>
+        <span class="muted">Delta = Target − Baseline</span>
+      </div>
+      <div class="table-wrap">
+        <table class="report-table stats-table">
+          <thead>
+            <tr>
+              <th scope="col">Metric</th>
+              <th scope="col" class="stats-number">{{ comparison.left.filename }}</th>
+              <th scope="col" class="stats-number">{{ comparison.right.filename }}</th>
+              <th scope="col" class="stats-number">Delta</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in comparison.metrics %}
+            <tr>
+              <th scope="row">{{ row.label }}</th>
+              <td class="stats-number">{{ row.left }}{{ row.unit }}</td>
+              <td class="stats-number">{{ row.right }}{{ row.unit }}</td>
+              <td class="stats-number">
+                <span class="delta-pill {% if row.delta > 0 %}delta-up{% elif row.delta < 0 %}delta-down{% else %}delta-flat{% endif %}">
+                  {% if row.delta > 0 %}+{{ row.delta }}{% else %}{{ row.delta }}{% endif %}{{ row.unit }}
+                </span>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel compact-panel" style="margin-top:14px">
+      <div class="panel-heading">
+        <div><p class="eyebrow">FINDINGS DIFF</p><h2>Rule &amp; behavior changes</h2></div>
+        <span class="muted">{{ comparison.findings_diff.only_right_count }} new · {{ comparison.findings_diff.only_left_count }} baseline-only · {{ comparison.findings_diff.shared_count }} shared</span>
+      </div>
+      <div class="compare-diff-grid">
+        <article class="compare-diff-col">
+          <h3>Only in Target ({{ comparison.findings_diff.only_right_count }})</h3>
+          {% if comparison.findings_diff.only_right %}
+            <ul class="compare-finding-list">
+              {% for f in comparison.findings_diff.only_right %}
+              <li class="finding finding-{{ f.severity|lower }}">
+                <span class="severity severity-{{ f.severity|lower }}">{{ f.severity }}</span>
+                <strong>{{ f.title }}</strong>
+                {% if f.ip %}<span class="ip-pill">{{ f.ip }}</span>{% endif %}
+                <p>{{ f.message }}</p>
+              </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="muted quality-note">No findings unique to the target log.</p>
+          {% endif %}
+        </article>
+        <article class="compare-diff-col">
+          <h3>Only in Baseline ({{ comparison.findings_diff.only_left_count }})</h3>
+          {% if comparison.findings_diff.only_left %}
+            <ul class="compare-finding-list">
+              {% for f in comparison.findings_diff.only_left %}
+              <li class="finding finding-{{ f.severity|lower }}">
+                <span class="severity severity-{{ f.severity|lower }}">{{ f.severity }}</span>
+                <strong>{{ f.title }}</strong>
+                {% if f.ip %}<span class="ip-pill">{{ f.ip }}</span>{% endif %}
+                <p>{{ f.message }}</p>
+              </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="muted quality-note">No findings unique to the baseline log.</p>
+          {% endif %}
+        </article>
+      </div>
+    </section>
+
+    <section class="panel compact-panel" style="margin-top:14px">
+      <div class="panel-heading">
+        <div><p class="eyebrow">NETWORK OVERLAP</p><h2>Observed IP addresses</h2></div>
+        <span class="muted">{{ comparison.ips_diff.shared_count }} shared · {{ comparison.ips_diff.only_left_count }} baseline-only · {{ comparison.ips_diff.only_right_count }} target-only</span>
+      </div>
+      <div class="compare-ip-grid">
+        <div>
+          <h3>Shared IPs ({{ comparison.ips_diff.shared_count }})</h3>
+          {% if comparison.ips_diff.shared %}
+          <div class="chips">{% for ip in comparison.ips_diff.shared %}<span class="ip-pill">{{ ip }}</span>{% endfor %}</div>
+          {% else %}<p class="muted">None</p>{% endif %}
+        </div>
+        <div>
+          <h3>Baseline-only IPs ({{ comparison.ips_diff.only_left_count }})</h3>
+          {% if comparison.ips_diff.only_left %}
+          <div class="chips">{% for ip in comparison.ips_diff.only_left %}<span class="ip-pill">{{ ip }}</span>{% endfor %}</div>
+          {% else %}<p class="muted">None</p>{% endif %}
+        </div>
+        <div>
+          <h3>Target-only IPs ({{ comparison.ips_diff.only_right_count }})</h3>
+          {% if comparison.ips_diff.only_right %}
+          <div class="chips">{% for ip in comparison.ips_diff.only_right %}<span class="ip-pill">{{ ip }}</span>{% endfor %}</div>
+          {% else %}<p class="muted">None</p>{% endif %}
+        </div>
+      </div>
+    </section>
+    {% endif %}
+{% endblock %}

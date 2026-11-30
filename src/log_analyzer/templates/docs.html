@@ -10,10 +10,11 @@
     <section class="panel compact-panel" style="margin-bottom:14px">
       <div class="panel-heading"><div><p class="eyebrow">GETTING STARTED</p><h2>Quick start</h2></div></div>
       <ol class="summary-points">
-        <li>Go to the <a href="{{ url_for('upload') }}" class="text-link" style="color:var(--blue)">Upload page</a> and select one or more log files.</li>
-        <li>The analyser reads a small sample to detect the log format automatically.</li>
-        <li>Click <strong>Analyze logs</strong> to scan the complete file line by line.</li>
-        <li>Explore the multi-tab report: Overview, Charts, Findings, Records, and Forensics.</li>
+        <li>Go to the <a href="{{ url_for('upload') }}" class="text-link" style="color:var(--blue)">Upload page</a> and drag-and-drop log files, browse from disk, or switch to <strong>Paste log snippet</strong>.</li>
+        <li>The analyser reads a small sample to detect the log format automatically (or lets you confirm a generated custom regex).</li>
+        <li>Click <strong>Analyze logs</strong> to scan the complete input line by line.</li>
+        <li>Explore the multi-tab report: Overview, Charts, Findings, Records (click any row to inspect full normalized &amp; format-specific fields), and Forensics.</li>
+        <li>Switch to <a href="{{ url_for('history') }}" class="text-link" style="color:var(--blue)">Session History</a> to revisit earlier reports or run a side-by-side <a href="{{ url_for('compare') }}" class="text-link" style="color:var(--blue)">Comparison</a>.</li>
       </ol>
     </section>
 
@@ -47,24 +48,28 @@
       <div class="panel-heading"><div><p class="eyebrow">REPORT SECTIONS</p><h2>Understanding the report</h2></div></div>
       <div class="profile-grid">
         <div>
-          <h3>Overview</h3>
-          <p class="muted" style="font-size:11px;line-height:1.65">Summary statistics, narrative explanation, ingestion quality, and evidence integrity. Also includes report export options (JSON, CSV).</p>
+          <h3>Overview &amp; Exports</h3>
+          <p class="muted" style="font-size:11px;line-height:1.65">Summary statistics, narrative explanation, ingestion quality, and evidence integrity. Export JSON, CSVs, a Markdown executive brief, or Print/PDF.</p>
         </div>
         <div>
           <h3>Charts</h3>
-          <p class="muted" style="font-size:11px;line-height:1.65">Visual breakdown of log levels, sources, HTTP statuses, alert severities, and hourly volume timelines with severity swimlanes.</p>
+          <p class="muted" style="font-size:11px;line-height:1.65">Visual breakdown of log levels, sources, HTTP statuses, color-coded alert severities, and hourly volume timelines with severity swimlanes.</p>
         </div>
         <div>
           <h3>Findings</h3>
-          <p class="muted" style="font-size:11px;line-height:1.65">Prioritized behavioral patterns and line-level alert matches. Each includes severity, confidence, MITRE ATT&CK mappings, and suggested next steps.</p>
+          <p class="muted" style="font-size:11px;line-height:1.65">Prioritized behavioral patterns and line-level alert matches. Includes severity filter chips, expand/collapse all evidence, copy-line actions, MITRE ATT&amp;CK mappings, and suggested next steps.</p>
         </div>
         <div>
           <h3>Records</h3>
-          <p class="muted" style="font-size:11px;line-height:1.65">Interactive, filterable, sortable table of all parsed log records. Click field values to pivot and filter. Supports advanced multi-condition queries.</p>
+          <p class="muted" style="font-size:11px;line-height:1.65">Interactive, filterable, sortable table of parsed log records. Click field values to pivot, or click any row to inspect full normalized and format-specific fields.</p>
         </div>
         <div>
           <h3>Forensics</h3>
           <p class="muted" style="font-size:11px;line-height:1.65">Extracted indicators of interest, entity timelines, field statistics, cross-reference tables, timeline quality assessment, and IP activity network view.</p>
+        </div>
+        <div>
+          <h3>History &amp; Compare</h3>
+          <p class="muted" style="font-size:11px;line-height:1.65">Session history keeps up to 25 recent in-memory reports so you can jump back or compare metric deltas, findings diffs, and overlapping IPs side by side.</p>
         </div>
       </div>
     </section>

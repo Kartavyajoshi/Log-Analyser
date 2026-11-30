@@ -1,0 +1,40 @@
+    <section class="panel compact-panel sample-datasets-panel" aria-label="Sample log datasets">
+      <div class="panel-heading">
+        <div>
+          <p class="eyebrow">QUICK START · DEMO DATASETS</p>
+          <h2>Try sample logs in one click</h2>
+          <p class="muted">Test the full multi-page portal immediately with real operational and security scenarios.</p>
+        </div>
+      </div>
+      <div class="sample-cards-grid">
+        <article class="sample-card">
+          <div class="sample-card-head">
+            <span class="sample-badge sample-badge-web">WEB SERVER</span>
+            <span class="risk risk-high"><span class="risk-dot" aria-hidden="true"></span>HIGH PRIORITY</span>
+          </div>
+          <h3>Apache Web Access Log</h3>
+          <p class="sample-desc">87 records · SQL injection attacks, directory traversal, and SSRF scanner detection with MITRE ATT&amp;CK mappings.</p>
+          <a class="button primary btn-sample" href="{{ url_for('sample', sample_name='web') }}">Launch Web Analysis →</a>
+        </article>
+
+        <article class="sample-card">
+          <div class="sample-card-head">
+            <span class="sample-badge sample-badge-linux">LINUX AUTH</span>
+            <span class="risk risk-high"><span class="risk-dot" aria-hidden="true"></span>HIGH PRIORITY</span>
+          </div>
+          <h3>Linux SSH &amp; Auth Log</h3>
+          <p class="sample-desc">49 records · SSH brute-force credential attacks, reverse shell execution, and anti-forensic bash history tampering.</p>
+          <a class="button primary btn-sample" href="{{ url_for('sample', sample_name='ssh') }}">Launch SSH Analysis →</a>
+        </article>
+
+        <article class="sample-card">
+          <div class="sample-card-head">
+            <span class="sample-badge sample-badge-json">MICROSERVICE</span>
+            <span class="risk risk-low"><span class="risk-dot" aria-hidden="true"></span>LOW PRIORITY</span>
+          </div>
+          <h3>Application JSON Log</h3>
+          <p class="sample-desc">80 records · Structured JSON logs showing latency spikes, database timeouts, and circuit breaker health.</p>
+          <a class="button primary btn-sample" href="{{ url_for('sample', sample_name='microservice') }}">Launch JSON Analysis →</a>
+        </article>
+      </div>
+    </section>
