@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Log Analyser · Local-First Security &amp; Operations Log Analysis</title>
+  <meta name="description" content="Local-first Flask dashboard, CLI, and desktop log analyzer with MITRE ATT&CK rules, forensics, field statistics, and side-by-side comparison.">
+  <link rel="stylesheet" href="assets/site.css">
+  <script src="assets/site.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-mark" aria-hidden="true">L</span>
+        <span>Log Analyser <small>DOCUMENTATION &amp; PORTAL</small></span>
+      </a>
+      <nav class="site-nav" id="site-nav" aria-label="Primary">
+        <a href="index.html" class="active">Overview</a>
+        <a href="features.html">Features &amp; Forensics</a>
+        <a href="formats.html">Formats &amp; Rules</a>
+        <a href="cli.html">CLI &amp; API</a>
+        <a href="screenshots.html">Screenshots</a>
+      </nav>
+      <div class="header-actions">
+        <button type="button" class="theme-btn" id="site-theme-toggle" aria-label="Toggle theme">☾ Dark</button>
+        <button type="button" class="menu-btn" id="site-menu-toggle" aria-expanded="false" aria-controls="site-nav">Menu</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero-grid">
+      <div>
+        <p class="eyebrow">LOCAL-FIRST LOG ANALYSIS · v1.1.0</p>
+        <h1>Understand what happened across your logs.</h1>
+        <p class="lead">
+          Log Analyser reads web, system, authentication, and distributed-system logs in a single streaming pass, normalizes them into one event model, and surfaces explainable detections, forensics, and field statistics — all on your own machine.
+        </p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="cli.html">Quick Start &amp; Install →</a>
+          <a class="btn btn-secondary" href="screenshots.html">View Screenshots</a>
+          <a class="btn btn-secondary" href="https://github.com/Kartavyajoshi/Log-Analyser" target="_blank" rel="noopener">GitHub Repo</a>
+        </div>
+      </div>
+      <div class="hero-preview">
+        <a href="screenshots.html" title="View full screenshots gallery">
+          <img src="screenshots/report-overview.png" alt="Log Analyser web dashboard overview showing plain-language summary, KPIs, and prioritized triage">
+        </a>
+      </div>
+    </section>
+
+    <section class="assurance-strip" aria-label="Key numbers">
+      <article class="kpi-tile">
+        <strong>18+</strong>
+        <span>Auto-detected log families + custom regex builder</span>
+      </article>
+      <article class="kpi-tile">
+        <strong>100%</strong>
+        <span>Local processing on 127.0.0.1 with zero telemetry</span>
+      </article>
+      <article class="kpi-tile">
+        <strong>6 Views</strong>
+        <span>Overview, Charts, Findings, Records, Forensics &amp; Compare</span>
+      </article>
+      <article class="kpi-tile">
+        <strong>4 Exports</strong>
+        <span>JSON, RFC 4180 CSVs, Markdown Brief, and Print/PDF</span>
+      </article>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">THREE INTERFACES, ONE ENGINE</p>
+          <h2>Use it in the browser, terminal, or desktop</h2>
+        </div>
+        <a class="card-link" href="cli.html">Full CLI &amp; Python reference →</a>
+      </div>
+      <div class="card-grid-3">
+        <article class="card card-accent">
+          <h3>Flask Web Workspace</h3>
+          <p>Drag-and-drop up to 20 files or paste raw snippets. Explore multi-tab dashboards, dark/light mode, interactive record inspection, session history, and side-by-side comparison.</p>
+          <a class="card-link" href="features.html">Explore web features →</a>
+        </article>
+        <article class="card card-accent">
+          <h3>Streaming CLI</h3>
+          <p>Analyze arbitrarily large log files with no application-level upload cap. Output text summaries, full JSON, or executive Markdown briefs with <code>--markdown -o brief.md</code>.</p>
+          <a class="card-link" href="cli.html">See CLI commands →</a>
+        </article>
+        <article class="card card-accent">
+          <h3>Tkinter Desktop GUI</h3>
+          <p>Standalone desktop window (<code>log-analyser-gui</code>) with dark/light theming, live chart rendering, alert search, and JSON export without running a web server.</p>
+          <a class="card-link" href="cli.html#desktop-gui">Launch desktop GUI →</a>
+        </article>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">GETTING STARTED</p>
+          <h2>Install and launch in seconds</h2>
+        </div>
+      </div>
+      <div class="card-grid-2">
+        <div class="code-card">
+          <div class="code-head">
+            <span>Windows PowerShell · Web Dashboard</span>
+            <button type="button" class="copy-btn">Copy</button>
+          </div>
+          <pre><code>git clone https://github.com/Kartavyajoshi/Log-Analyser.git
+cd Log-Analyser
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e .
+log-analyser-web</code></pre>
+        </div>
+        <div class="code-card">
+          <div class="code-head">
+            <span>CLI &amp; Markdown Executive Brief</span>
+            <button type="button" class="copy-btn">Copy</button>
+          </div>
+          <pre><code>log-analyser .\sample_logs\web_server_access.log
+log-analyser .\access.log .\error.log --fields 5
+log-analyser .\server.log --json
+log-analyser .\server.log --markdown -o .\brief.md</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">DESIGN PRINCIPLES</p>
+          <h2>Built for honest, bounded, explainable triage</h2>
+        </div>
+        <a class="card-link" href="formats.html">Browse rules &amp; formats →</a>
+      </div>
+      <div class="card-grid-2">
+        <article class="card">
+          <h3>Explainable Heuristics &amp; Justified ATT&amp;CK</h3>
+          <p>Every rule match states why it fired, its pattern specificity (<code>high</code>, <code>medium</code>, <code>low</code>), and a suggested next step. MITRE ATT&amp;CK mappings are attached only where the evidence directly supports the technique.</p>
+        </article>
+        <article class="card">
+          <h3>Single-Pass Streaming &amp; Honest Caps</h3>
+          <p>Exact totals and SHA-256 integrity digests are computed while streaming line by line. Evidence arrays are bounded to protect memory, and every truncation or cap is surfaced visibly in the UI and exports.</p>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>Log Analyser v1.1.0 · MIT License · Local-first log analysis</span>
+      <div class="footer-links">
+        <a href="index.html">Overview</a>
+        <a href="features.html">Features</a>
+        <a href="formats.html">Formats &amp; Rules</a>
+        <a href="cli.html">CLI &amp; API</a>
+        <a href="screenshots.html">Screenshots</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

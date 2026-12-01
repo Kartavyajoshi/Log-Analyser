@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Screenshots Tour · Log Analyser</title>
+  <link rel="stylesheet" href="assets/site.css">
+  <script src="assets/site.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-mark" aria-hidden="true">L</span>
+        <span>Log Analyser <small>DOCUMENTATION &amp; PORTAL</small></span>
+      </a>
+      <nav class="site-nav" id="site-nav" aria-label="Primary">
+        <a href="index.html">Overview</a>
+        <a href="features.html">Features &amp; Forensics</a>
+        <a href="formats.html">Formats &amp; Rules</a>
+        <a href="cli.html">CLI &amp; API</a>
+        <a href="screenshots.html" class="active">Screenshots</a>
+      </nav>
+      <div class="header-actions">
+        <button type="button" class="theme-btn" id="site-theme-toggle" aria-label="Toggle theme">☾ Dark</button>
+        <button type="button" class="menu-btn" id="site-menu-toggle" aria-expanded="false" aria-controls="site-nav">Menu</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <p class="eyebrow">VISUAL WALKTHROUGH</p>
+    <h1>Dashboard Screenshots</h1>
+    <p class="lead">Click any screenshot below to inspect it full-size. All views are captured directly from the local Flask dashboard analyzing included sample logs.</p>
+
+    <section class="section">
+      <div class="gallery-grid">
+        <article class="gallery-card">
+          <button type="button" class="gallery-thumb" data-caption="Upload Workspace · Drag & Drop, Paste Snippet & Sample Datasets">
+            <img src="screenshots/workspace-home.png" alt="Log Analyser upload workspace with drag-and-drop dropzone and paste snippet tab">
+          </button>
+          <div class="gallery-body">
+            <h3>1. Upload Workspace (Drag &amp; Drop / Paste)</h3>
+            <p>Supports up to 20 files via drag-and-drop, raw log snippet pasting, live format detection, and one-click sample datasets.</p>
+          </div>
+        </article>
+
+        <article class="gallery-card">
+          <button type="button" class="gallery-thumb" data-caption="Report Overview · Narrative, KPIs & Prioritized Triage">
+            <img src="screenshots/report-overview.png" alt="Report overview showing plain-language summary, risk rating, and triage steps">
+          </button>
+          <div class="gallery-body">
+            <h3>2. Report Overview &amp; Triage</h3>
+            <p>Plain-language narrative, exact summary KPIs, prioritized "Start here" triage, SHA-256 evidence integrity, and JSON/CSV/Markdown/PDF exports.</p>
+          </div>
+        </article>
+
+        <article class="gallery-card">
+          <button type="button" class="gallery-thumb" data-caption="Analytics & Charts · Dark Mode with Color-Coded Bars">
+            <img src="screenshots/report-charts-dark.png" alt="Analytics charts in dark mode showing parsing breakdown, alert severity mix, HTTP response mix, and log levels">
+          </button>
+          <div class="gallery-body">
+            <h3>3. Analytics &amp; Charts (Dark Mode)</h3>
+            <p>Color-coded severity and HTTP status distributions, entity rankings, hourly volume timeline, and severity swimlanes with full dark theme support.</p>
+          </div>
+        </article>
+
+        <article class="gallery-card">
+          <button type="button" class="gallery-thumb" data-caption="Threat Findings & Alerts · MITRE ATT&CK Mappings">
+            <img src="screenshots/report-findings.png" alt="Threat findings showing severity badges, rationale, MITRE ATT&CK techniques, and suggested next steps">
+          </button>
+          <div class="gallery-body">
+            <h3>4. Threat Findings &amp; MITRE ATT&amp;CK</h3>
+            <p>Severity filter chips, rationale explanations, justified MITRE ATT&amp;CK badges, and expandable raw evidence lines with copy actions.</p>
+          </div>
+        </article>
+
+        <article class="gallery-card">
+          <button type="button" class="gallery-thumb" data-caption="Log Records Explorer · Advanced Filters & Row Inspector">
+            <img src="screenshots/report-records.png" alt="Log records explorer showing filter bar, advanced AND/OR/NOT rules, and selected record detail inspector">
+          </button>
+          <div class="gallery-body">
+            <h3>5. Log Records Explorer &amp; Inspector</h3>
+            <p>Multi-condition AND/OR/NOT query builder, click-to-pivot field links, sortable columns, and interactive row detail inspector with <code>extra.*</code> fields.</p>
+          </div>
+        </article>
+
+        <article class="gallery-card">
+          <button type="button" class="gallery-thumb" data-caption="Side-by-Side Comparison · Metric Deltas, Findings Diff & IP Overlap">
+            <img src="screenshots/report-compare.png" alt="Side-by-side comparison view comparing Apache web log and Linux SSH log">
+          </button>
+          <div class="gallery-body">
+            <h3>6. Side-by-Side Report Comparison</h3>
+            <p>Compare any two session reports to review metric deltas, baseline-only vs. target-only findings, and overlapping IP addresses.</p>
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-labelledby="lightbox-title">
+    <div class="lightbox-inner">
+      <div class="lightbox-bar">
+        <span id="lightbox-title">Screenshot</span>
+        <button type="button" class="copy-btn" id="lightbox-close">Close (Esc)</button>
+      </div>
+      <img id="lightbox-img" src="" alt="">
+    </div>
+  </div>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>Log Analyser v1.1.0 · MIT License · Local-first log analysis</span>
+      <div class="footer-links">
+        <a href="index.html">Overview</a>
+        <a href="features.html">Features</a>
+        <a href="formats.html">Formats &amp; Rules</a>
+        <a href="cli.html">CLI &amp; API</a>
+        <a href="screenshots.html">Screenshots</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

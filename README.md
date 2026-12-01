@@ -51,6 +51,8 @@ is reachable only from this machine. You can:
 
 ## Screenshots
 
+> A complete multi-page documentation and showcase website is included in [`docs/`](docs/index.html) ([Overview](docs/index.html) · [Features & Forensics](docs/features.html) · [Formats & Rules](docs/formats.html) · [CLI & API](docs/cli.html) · [Screenshots](docs/screenshots.html)) and is ready for GitHub Pages (`main` branch, `/docs` folder).
+
 | Workspace & Upload (Drag & Drop / Paste) | Report Overview & Triage |
 | :---: | :---: |
 | ![Workspace Home](docs/screenshots/workspace-home.png) | ![Report Overview](docs/screenshots/report-overview.png) |
