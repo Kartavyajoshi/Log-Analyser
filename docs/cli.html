@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CLI, Desktop &amp; Python API · Log Analyser</title>
+  <link rel="stylesheet" href="assets/site.css">
+  <script src="assets/site.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-mark" aria-hidden="true">L</span>
+        <span>Log Analyser <small>DOCUMENTATION &amp; PORTAL</small></span>
+      </a>
+      <nav class="site-nav" id="site-nav" aria-label="Primary">
+        <a href="index.html">Overview</a>
+        <a href="features.html">Features &amp; Forensics</a>
+        <a href="formats.html">Formats &amp; Rules</a>
+        <a href="cli.html" class="active">CLI &amp; API</a>
+        <a href="screenshots.html">Screenshots</a>
+      </nav>
+      <div class="header-actions">
+        <button type="button" class="theme-btn" id="site-theme-toggle" aria-label="Toggle theme">☾ Dark</button>
+        <button type="button" class="menu-btn" id="site-menu-toggle" aria-expanded="false" aria-controls="site-nav">Menu</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <p class="eyebrow">COMMAND-LINE, PYTHON &amp; DESKTOP</p>
+    <h1>CLI, Python API &amp; Configuration</h1>
+    <p class="lead">Stream arbitrarily large logs from the terminal with no upload cap, embed the analyzer in Python scripts, or run the Tkinter desktop window.</p>
+
+    <section class="section">
+      <h2>CLI Usage &amp; Flags</h2>
+      <div class="code-card">
+        <div class="code-head">
+          <span>log-analyser CLI examples</span>
+          <button type="button" class="copy-btn">Copy</button>
+        </div>
+        <pre><code># Summarize one or more files (combined report with per-file attribution)
+log-analyser .\server.log
+log-analyser .\access.log .\access.log.1 .\error.log
+
+# Output formats
+log-analyser .\server.log --json
+log-analyser .\server.log --markdown
+log-analyser .\server.log --markdown -o .\incident-brief.md
+
+# Tune text detail
+log-analyser .\server.log --fields 10 --limit 25
+
+# Run via module without console script
+python -m log_analyzer .\server.log</code></pre>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>Web Server &amp; Environment Variables</h2>
+      <div class="code-card">
+        <div class="code-head">
+          <span>PowerShell · Custom port &amp; upload limit</span>
+          <button type="button" class="copy-btn">Copy</button>
+        </div>
+        <pre><code># Default: http://127.0.0.1:5000 (bind address is intentionally fixed to localhost)
+log-analyser-web
+
+# Override port and raise/disable the 256 MiB web upload limit (0 disables)
+$env:LOG_ANALYSER_PORT = "5050"
+$env:LOG_ANALYSER_MAX_UPLOAD_BYTES = "536870912"
+log-analyser-web</code></pre>
+      </div>
+    </section>
+
+    <section class="section" id="desktop-gui">
+      <h2>Python API &amp; Desktop GUI</h2>
+      <div class="card-grid-2">
+        <div class="code-card">
+          <div class="code-head">
+            <span>Python API</span>
+            <button type="button" class="copy-btn">Copy</button>
+          </div>
+          <pre><code>from pathlib import Path
+from log_analyzer import analyze_log_file, render_markdown_report
+
+report = analyze_log_file(Path("sample_logs/web_server_access.log"))
+print("Risk:", report.risk_level, "Findings:", len(report.findings))
+brief = render_markdown_report(report, title="web_server_access.log")</code></pre>
+        </div>
+        <article class="card">
+          <h3>Tkinter Desktop GUI</h3>
+          <p>Run <code>log-analyser-gui</code> for a standalone local window with an editable log buffer, live chart rendering, dark/light theme toggle, alert filtering, and JSON export — no browser or Flask server required.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>Limits &amp; Evidence Caps</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>Cap</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>Lines scanned</td><td>None (single streaming pass)</td></tr>
+            <tr><td>Evidence rows per field value</td><td>10,000 distinct values</td></tr>
+            <tr><td>Line alerts stored as evidence</td><td>5,000</td></tr>
+            <tr><td>Prioritized findings</td><td>1,000</td></tr>
+            <tr><td>Interactive record sample</td><td>1,000 records</td></tr>
+            <tr><td>Time buckets (hourly, most recent)</td><td>72</td></tr>
+            <tr><td>Cross-reference matrix (rows × columns)</td><td>40 × 20</td></tr>
+            <tr><td>Detection &amp; indicator scan window per line</td><td>8,192 characters</td></tr>
+            <tr><td>In-memory web session history</td><td>25 recent reports</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>Log Analyser v1.1.0 · MIT License · Local-first log analysis</span>
+      <div class="footer-links">
+        <a href="index.html">Overview</a>
+        <a href="features.html">Features</a>
+        <a href="formats.html">Formats &amp; Rules</a>
+        <a href="cli.html">CLI &amp; API</a>
+        <a href="screenshots.html">Screenshots</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

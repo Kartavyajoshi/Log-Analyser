@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Formats &amp; Detection Rules · Log Analyser</title>
+  <link rel="stylesheet" href="assets/site.css">
+  <script src="assets/site.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-mark" aria-hidden="true">L</span>
+        <span>Log Analyser <small>DOCUMENTATION &amp; PORTAL</small></span>
+      </a>
+      <nav class="site-nav" id="site-nav" aria-label="Primary">
+        <a href="index.html">Overview</a>
+        <a href="features.html">Features &amp; Forensics</a>
+        <a href="formats.html" class="active">Formats &amp; Rules</a>
+        <a href="cli.html">CLI &amp; API</a>
+        <a href="screenshots.html">Screenshots</a>
+      </nav>
+      <div class="header-actions">
+        <button type="button" class="theme-btn" id="site-theme-toggle" aria-label="Toggle theme">☾ Dark</button>
+        <button type="button" class="menu-btn" id="site-menu-toggle" aria-expanded="false" aria-controls="site-nav">Menu</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <p class="eyebrow">PARSERS &amp; SECURITY CATALOG</p>
+    <h1>Supported Log Formats &amp; Detection Rules</h1>
+    <p class="lead">Formats are identified automatically from sample line shapes, with a local custom-regex generator when vendor logs fall back to generic parsing.</p>
+
+    <section class="section">
+      <div class="section-head">
+        <div>
+          <h2>Supported Log Formats</h2>
+          <p class="muted">Filter parsers by keyword (e.g., web, hadoop, ssh, android, json).</p>
+        </div>
+        <input type="search" id="format-search" class="filter-bar" placeholder="Filter supported formats..." aria-label="Filter supported formats">
+      </div>
+      <div class="card-grid-3">
+        <article class="card" data-format-card><h3>Apache / Nginx Access</h3><p>Extracts IP, user, timestamp, HTTP method, path, protocol, status code, response bytes, referrer, and user agent.</p></article>
+        <article class="card" data-format-card><h3>Apache Error Logs</h3><p>Parses bracketed timestamps, severity level, PID, client IP, module names, and error messages.</p></article>
+        <article class="card" data-format-card><h3>Linux Syslog &amp; OpenSSH</h3><p>Extracts syslog timestamps, hosts, processes, usernames, source IPs, and SSH authentication events.</p></article>
+        <article class="card" data-format-card><h3>Windows Event / CBS</h3><p>Normalizes Info/Warning/Error/Failure severities, component names, and Windows Event IDs (4624, 4625, 1102, 4719).</p></article>
+        <article class="card" data-format-card><h3>Android Logcat</h3><p>Decodes V/D/I/W/E/A priority levels, PID, TID, component tag, and message payload.</p></article>
+        <article class="card" data-format-card><h3>JSON Lines</h3><p>Handles structured JSON records with automatic host, user, process, HTTP, and timestamp field normalization (safely falling back on hostile JSON).</p></article>
+        <article class="card" data-format-card><h3>macOS System Logs</h3><p>Recognizes macOS log prefixes, hosts, processes, and normalized severity levels.</p></article>
+        <article class="card" data-format-card><h3>Hadoop / HDFS / Spark</h3><p>Extracts distributed job timestamps, levels, threads, components, and HDFS block identifiers.</p></article>
+        <article class="card" data-format-card><h3>ZooKeeper / OpenStack</h3><p>Parses ZooKeeper election threads and OpenStack request/PID/component log structures.</p></article>
+        <article class="card" data-format-card><h3>BGL / HPC / Thunderbird</h3><p>Supports supercomputer and cluster log families including epoch-second UTC conversion for HPC.</p></article>
+        <article class="card" data-format-card><h3>HealthApp &amp; Proxifier</h3><p>Extracts pipe-delimited HealthApp sessions/components and Proxifier process traffic lines.</p></article>
+        <article class="card" data-format-card><h3>Generic &amp; Custom Regex</h3><p>Unrecognized lines are kept as generic records, scanned for indicators/rules, or parsed via the interactive custom regex wizard.</p></article>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>Security Detection Categories</h2>
+      <div class="card-grid-2">
+        <article class="card">
+          <h3>Web Application Attacks</h3>
+          <div class="pill-row">
+            <span class="pill pill-high">HIGH · SQL Injection</span>
+            <span class="pill pill-high">HIGH · XSS</span>
+            <span class="pill pill-high">HIGH · Path Traversal</span>
+            <span class="pill pill-high">HIGH · SSTI</span>
+            <span class="pill pill-high">HIGH · Command Injection</span>
+            <span class="pill pill-med">MEDIUM · TRACE/CONNECT</span>
+          </div>
+          <p style="margin-top:10px">Detects targeted exploitation shapes rather than generic keywords, mapping confirmed request payloads to <code>T1190</code> and <code>T1059</code>.</p>
+        </article>
+        <article class="card">
+          <h3>Credential Access &amp; Cloud Metadata</h3>
+          <div class="pill-row">
+            <span class="pill pill-high">HIGH · Metadata IP (169.254.169.254)</span>
+            <span class="pill pill-med">MEDIUM · Metadata Path</span>
+            <span class="pill pill-high">HIGH · LSASS / SAM / Shadow</span>
+            <span class="pill pill-high">HIGH · Login After Failures</span>
+          </div>
+          <p style="margin-top:10px">Distinguishes addressing the metadata endpoint (<code>T1552.005</code>) from bare metadata API paths to avoid noise on metadata server logs.</p>
+        </article>
+        <article class="card">
+          <h3>Anti-Forensics &amp; Defense Evasion</h3>
+          <div class="pill-row">
+            <span class="pill pill-high">HIGH · Event Log Clearing (1102/104)</span>
+            <span class="pill pill-high">HIGH · Audit Policy Tampering (4719)</span>
+            <span class="pill pill-high">HIGH · Security Control Stopped</span>
+            <span class="pill pill-high">HIGH · History / File Wiping</span>
+            <span class="pill pill-high">HIGH · Shadow Copy Deletion</span>
+          </div>
+          <p style="margin-top:10px">Tracks <code>T1070.*</code>, <code>T1562.*</code>, and <code>T1490</code> mechanisms and correlates multi-mechanism clusters across records.</p>
+        </article>
+        <article class="card">
+          <h3>Correlated Patterns &amp; Confidence Policy</h3>
+          <div class="pill-row">
+            <span class="pill pill-high">High specificity</span>
+            <span class="pill pill-med">Medium specificity</span>
+            <span class="pill pill-low">Low specificity</span>
+          </div>
+          <p style="margin-top:10px">Correlates repeated SSH/auth brute force (<code>T1110</code>), HTTP 404 path scanning, HTTP 401 guessing, and error bursts. Confidence measures pattern specificity — never incident probability.</p>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>Log Analyser v1.1.0 · MIT License · Local-first log analysis</span>
+      <div class="footer-links">
+        <a href="index.html">Overview</a>
+        <a href="features.html">Features</a>
+        <a href="formats.html">Formats &amp; Rules</a>
+        <a href="cli.html">CLI &amp; API</a>
+        <a href="screenshots.html">Screenshots</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

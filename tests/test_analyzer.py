@@ -1935,6 +1935,25 @@ class WorkspaceEnhancementsTests(unittest.TestCase):
             self.assertIn(b"paste-log-text", page.data)
             self.assertIn(b"theme-toggle", page.data)
 
+    def test_multi_page_static_website_links_and_assets_exist(self):
+        docs_dir = Path(__file__).resolve().parents[1] / "docs"
+        pages = ["index.html", "features.html", "formats.html", "cli.html", "screenshots.html"]
+        self.assertTrue((docs_dir / ".nojekyll").is_file())
+        for name in pages:
+            page_path = docs_dir / name
+            self.assertTrue(page_path.is_file(), f"missing static page: {name}")
+            html = page_path.read_text(encoding="utf-8")
+            for attr in re.findall(r'(?:href|src)="([^"]+)"', html):
+                if attr.startswith(("http://", "https://", "#")):
+                    continue
+                target = attr.split("#", 1)[0]
+                if not target:
+                    continue
+                self.assertTrue(
+                    (docs_dir / target).exists(),
+                    f"broken local link {attr!r} in {name}",
+                )
+
 
 def cross_tabs(statistics):
     return statistics.get("crosstabs", [])

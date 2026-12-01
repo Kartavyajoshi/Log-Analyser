@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Features &amp; Forensics · Log Analyser</title>
+  <link rel="stylesheet" href="assets/site.css">
+  <script src="assets/site.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-mark" aria-hidden="true">L</span>
+        <span>Log Analyser <small>DOCUMENTATION &amp; PORTAL</small></span>
+      </a>
+      <nav class="site-nav" id="site-nav" aria-label="Primary">
+        <a href="index.html">Overview</a>
+        <a href="features.html" class="active">Features &amp; Forensics</a>
+        <a href="formats.html">Formats &amp; Rules</a>
+        <a href="cli.html">CLI &amp; API</a>
+        <a href="screenshots.html">Screenshots</a>
+      </nav>
+      <div class="header-actions">
+        <button type="button" class="theme-btn" id="site-theme-toggle" aria-label="Toggle theme">☾ Dark</button>
+        <button type="button" class="menu-btn" id="site-menu-toggle" aria-expanded="false" aria-controls="site-nav">Menu</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <p class="eyebrow">CAPABILITIES &amp; ARCHITECTURE</p>
+    <h1>Features &amp; Forensic Engine</h1>
+    <p class="lead">Every uploaded or scanned input flows through format normalization, rule correlation, universal field statistics, and forensic artifact extraction.</p>
+
+    <section class="section">
+      <h2>1. Plain-Language Narrative &amp; Prioritized Triage</h2>
+      <div class="card-grid-2">
+        <article class="card card-accent">
+          <h3>What This Log Shows</h3>
+          <p>Synthesizes scope, timestamp span, error shares, HTTP status mix, busiest actors, and rule matches into crisp summary sentences so numbers arrive with their context attached.</p>
+        </article>
+        <article class="card card-accent">
+          <h3>Start Here (Top 3 Triage)</h3>
+          <p>Ranks at most three unique rules by severity, surfacing the busiest correlated pattern rather than flooding the top view with thousands of duplicate line alerts.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>2. Forensics &amp; Integrity Suite</h2>
+      <div class="card-grid-3">
+        <article class="card">
+          <h3>Evidence Integrity Digests</h3>
+          <p>Computes per-file SHA-256 digests and exact byte counts over the streamed input alongside analysis start and completion timestamps.</p>
+        </article>
+        <article class="card">
+          <h3>Indicators of Interest</h3>
+          <p>Extracts IPv4/IPv6 addresses, domains, URLs, emails, MD5/SHA-1/SHA-256 hashes, Windows/Unix paths, registry keys, and user agents with first/last line tracking.</p>
+        </article>
+        <article class="card">
+          <h3>Entity Timelines</h3>
+          <p>Records first-seen and last-seen timestamps and line numbers for every address, username, and host across single or multi-file runs.</p>
+        </article>
+        <article class="card">
+          <h3>Timeline Quality Signals</h3>
+          <p>Detects out-of-order timestamps, largest continuity gaps, and gaps exceeding 1 hour as LOW-severity evidence-quality notes (never inflating security risk).</p>
+        </article>
+        <article class="card">
+          <h3>Universal Field Statistics</h3>
+          <p>Every normalized and format-specific <code>extra</code> field gets exact present/missing counts, distinct counts, and top-value distributions.</p>
+        </article>
+        <article class="card">
+          <h3>Two-Field Cross-References</h3>
+          <p>Tabulates Address × Severity, Address × Status, User × Severity, Host × Severity, Parser × Severity, Method × Status, and Process × Severity matrices.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>3. Interactive Web Workspace Enhancements (v1.1.0)</h2>
+      <div class="card-grid-2">
+        <article class="card">
+          <h3>Drag &amp; Drop + Paste Snippet Mode</h3>
+          <p>Drop up to 20 rotated logs directly onto the upload zone or switch to <strong>Paste log snippet</strong> to analyze clipboard excerpts with live format auto-detection.</p>
+        </article>
+        <article class="card">
+          <h3>Session History &amp; Side-by-Side Compare</h3>
+          <p>Revisit up to 25 recent in-memory reports under <code>/history</code> or compare any two analyses on <code>/compare</code> to inspect metric deltas, new/resolved findings, and IP overlap.</p>
+        </article>
+        <article class="card">
+          <h3>Record Detail Inspector</h3>
+          <p>Click any row in Log Records Explorer to inspect full normalized attributes, message text, and format-specific <code>extra.*</code> fields like threads, PIDs, or user agents.</p>
+        </article>
+        <article class="card">
+          <h3>Dark / Light Theme &amp; Print/PDF</h3>
+          <p>Switch seamlessly between light and dark palettes across all dashboard views, or generate clean PDFs using the print-optimized stylesheet.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>4. Exports &amp; Privacy Guarantees</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Export Format</th>
+              <th>Source</th>
+              <th>Contents</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Report (JSON)</strong></td>
+              <td>In-browser / CLI <code>--json</code></td>
+              <td>Authoritative complete report with exact totals, findings, alerts, statistics, forensics, and truncation flags.</td>
+            </tr>
+            <tr>
+              <td><strong>Findings &amp; Alerts (CSV)</strong></td>
+              <td>In-browser (RFC 4180)</td>
+              <td>All prioritized findings and line-level alerts with severity, category, MITRE IDs, and recommendations.</td>
+            </tr>
+            <tr>
+              <td><strong>Field Statistics (CSV)</strong></td>
+              <td>In-browser (RFC 4180)</td>
+              <td>Per-field top values, present/missing/distinct counts, and cross-reference matrix cells.</td>
+            </tr>
+            <tr>
+              <td><strong>Log Records (CSV)</strong></td>
+              <td>In-browser (RFC 4180)</td>
+              <td>Bounded interactive event sample with caveat header lines.</td>
+            </tr>
+            <tr>
+              <td><strong>Brief (Markdown)</strong></td>
+              <td><code>/export.md</code> / CLI <code>--markdown</code></td>
+              <td>Executive summary with KPI table, narrative, triage steps, MITRE ATT&amp;CK findings, IP activity, and SHA-256 integrity.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>Log Analyser v1.1.0 · MIT License · Local-first log analysis</span>
+      <div class="footer-links">
+        <a href="index.html">Overview</a>
+        <a href="features.html">Features</a>
+        <a href="formats.html">Formats &amp; Rules</a>
+        <a href="cli.html">CLI &amp; API</a>
+        <a href="screenshots.html">Screenshots</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
