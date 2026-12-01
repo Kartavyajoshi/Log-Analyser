@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Screenshots Tour · Log Analyser</title>
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
   <link rel="stylesheet" href="assets/site.css">
   <script src="assets/site.js"></script>
 </head>
@@ -11,7 +12,7 @@
   <header class="site-header">
     <div class="header-inner">
       <a class="brand" href="index.html">
-        <span class="brand-mark" aria-hidden="true">L</span>
+        <img class="brand-logo" src="assets/logo.svg" width="34" height="34" alt="">
         <span>Log Analyser <small>DOCUMENTATION &amp; PORTAL</small></span>
       </a>
       <nav class="site-nav" id="site-nav" aria-label="Primary">
@@ -92,6 +93,26 @@
           <div class="gallery-body">
             <h3>6. Side-by-Side Report Comparison</h3>
             <p>Compare any two session reports to review metric deltas, baseline-only vs. target-only findings, and overlapping IP addresses.</p>
+          </div>
+        </article>
+
+        <article class="gallery-card">
+          <button type="button" class="gallery-thumb" data-caption="Forensics & Network · Indicators, Entity Timelines & Field Statistics">
+            <img src="screenshots/report-forensics.png" alt="Forensics view showing extracted IPv4 addresses, URLs, Unix paths, and user agents">
+          </button>
+          <div class="gallery-body">
+            <h3>7. Forensics, Indicators &amp; Field Statistics</h3>
+            <p>Inspect extracted IPv4/IPv6 addresses, URLs, file paths, hashes, entity first/last-seen timelines, timeline quality, and two-field cross-reference tables.</p>
+          </div>
+        </article>
+
+        <article class="gallery-card">
+          <button type="button" class="gallery-thumb" data-caption="Session History · In-Memory Workspace & Quick Compare">
+            <img src="screenshots/report-history.png" alt="Session analysis history page showing stored reports and quick compare selector">
+          </button>
+          <div class="gallery-body">
+            <h3>8. Session History &amp; Quick Switcher</h3>
+            <p>Browse up to 25 recent in-memory reports, jump directly to any report view, download Markdown briefs, or launch a side-by-side comparison.</p>
           </div>
         </article>
       </div>

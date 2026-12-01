@@ -1,20 +1,37 @@
-# Log Analyser
+<p align="center">
+  <img src="docs/assets/logo.svg" width="88" height="88" alt="Log Analyser Logo">
+</p>
 
-A local-first log analysis tool with a Flask dashboard and a command-line interface.
+<h1 align="center">Log Analyser</h1>
 
-It reads web, system, authentication, and distributed-system logs, normalizes them into one
-event model, and then treats **every recognized field as a reportable dimension**. That field
-model is what makes it format-agnostic: any supported log gets per-field statistics,
-cross-reference reports, time series, and drill-down without format-specific report code.
+<p align="center">
+  <strong>Local-first security &amp; operational log analysis across a multi-page Flask workspace, streaming CLI, Tkinter desktop GUI, and static documentation portal.</strong>
+</p>
 
-The reporting approach is inspired by the model Sawmill popularized — per-field top-value
-reports, two-field cross-reference tables, and click-to-filter "zoom" — but this is an
-independent tool, not a Sawmill clone. Sawmill (Flowerfire) was discontinued in 2021; it also
-shipped 1,000+ declarative format descriptors and an incrementally updated database, neither of
-which this project attempts to reproduce. This tool parses in a single streaming pass and keeps
-only bounded aggregates.
+---
 
-## Run the dashboard
+Log Analyser ingests web, system, authentication, and distributed-system logs, normalizes every
+record into a unified event model, and treats **every recognized field as a reportable dimension**.
+This field model makes the engine format-agnostic: every supported log format receives per-field
+statistics, two-field cross-reference matrices, time series, and record-level drill-down without
+format-specific report code.
+
+The reporting model is inspired by the paradigm popularized by Sawmill — per-field top-value
+distributions, cross-reference tables, and click-to-filter pivoting — implemented independently as
+a single-pass streaming engine that maintains strictly bounded aggregates.
+
+## Contents
+
+- [Web Dashboard & Routes](#web-dashboard) · [Multi-Page Static Website](#multi-page-static-website)
+- [Screenshots](#screenshots)
+- [Command-Line Interface & Python API](#command-line-interface) · [Desktop GUI](#desktop-gui)
+- [Supported Formats](#supported-formats) · [Normalized Event Model](#the-normalized-event-model)
+- [Field Statistics & Cross-Reference Reports](#field-statistics)
+- [Security Findings & MITRE ATT&CK](#security-findings) · [Forensic Analysis](#forensic-analysis)
+- [Exports](#exports) · [Limits, Privacy & Deployment](#limits-and-evidence-caps)
+- [Development & Build](#development--build)
+
+## Web Dashboard
 
 ```powershell
 py -m venv .venv
@@ -23,21 +40,25 @@ python -m pip install -e .
 log-analyser-web
 ```
 
-Open <http://127.0.0.1:5000>. To run it without installing the console entry point:
+Open <http://127.0.0.1:5000>. To launch directly without installing console entry points:
 
 ```powershell
 python -m log_analyzer.web
 ```
 
-If port 5000 is already taken (for example by an earlier instance still running), pick another
-with `LOG_ANALYSER_PORT`:
+If port 5000 is already occupied, override it via `LOG_ANALYSER_PORT`:
 
 ```powershell
 $env:LOG_ANALYSER_PORT = "5050"; log-analyser-web
 ```
 
-The bind address is intentionally fixed to `127.0.0.1` and is not configurable, so the dashboard
-is reachable only from this machine. You can:
+| Environment Variable | Default | Purpose |
+| --- | --- | --- |
+| `LOG_ANALYSER_PORT` | `5000` | Local TCP port for `log-analyser-web` (bound strictly to `127.0.0.1`). |
+| `LOG_ANALYSER_MAX_UPLOAD_BYTES` | `268435456` (256 MiB) | Maximum HTTP request body size (`0` disables the web upload cap). |
+
+The bind address is intentionally restricted to `127.0.0.1` so the workspace remains strictly local
+to the host machine. Key capabilities include:
 
 - **Drag and drop or select multiple files** (up to 20 at a time); they are analyzed together,
   and every record is attributed to the file it came from so that "line 1" is never ambiguous.
@@ -49,11 +70,40 @@ is reachable only from this machine. You can:
   [Side-by-Side Comparison](/compare) (`/compare`), which track up to 25 recent in-memory
   analyses with metric deltas, finding diffs, and IP overlap.
 
+### Web routes
+
+| Route | View / Purpose |
+| --- | --- |
+| `GET /`, `GET /upload` | Workspace upload page (Drag & Drop, Paste Snippet, Sample Datasets) |
+| `POST /detect-format` | Samples up to 256 KiB locally to detect format or generate a custom regex |
+| `POST /analyze` | Streams uploaded logs, generates integrity digests, and stores the report |
+| `GET /sample/<name>` | One-click analysis of bundled `web`, `ssh`, or `microservice` sample logs |
+| `GET /report/<id>` | Overview: narrative, prioritized triage, ingestion quality, and exports |
+| `GET /report/<id>/charts` | Analytics & Charts: distributions, entity rankings, timeline, severity swimlane |
+| `GET /report/<id>/findings` | Threat Findings & Alerts with severity chips, MITRE ATT&CK, and copyable evidence |
+| `GET /report/<id>/records` | Interactive Log Records Explorer with AND/OR/NOT filters and Row Inspector |
+| `GET /report/<id>/forensics` | Indicators of interest, entity timelines, field stats, crosstabs, and IP activity |
+| `GET /report/<id>/full` | Single-page combined dashboard view |
+| `GET /report/<id>/export.md` | Download executive analysis brief as Markdown (`.md`) |
+| `GET /history` | Session history of up to 25 recent in-memory analyses |
+| `GET /compare` | Side-by-side comparison of any two in-memory reports |
+| `GET /docs` | Built-in workspace documentation |
+
+## Multi-page static website
+
+A complete multi-page static documentation and showcase website is included in [`docs/`](docs/index.html) and configured with `.nojekyll` for direct hosting on **GitHub Pages** (`Settings → Pages → main / /docs`):
+
+| Page | File | Contents |
+| --- | --- | --- |
+| **Overview** | [`docs/index.html`](docs/index.html) | Product overview, quick-start commands, architecture principles |
+| **Features & Forensics** | [`docs/features.html`](docs/features.html) | Narrative triage, forensic artifacts, workspace enhancements, export matrix |
+| **Formats & Rules** | [`docs/formats.html`](docs/formats.html) | Searchable log format catalog, detection categories, MITRE ATT&CK policy |
+| **CLI & API** | [`docs/cli.html`](docs/cli.html) | CLI flags, environment variables, Python API, Desktop GUI, evidence caps |
+| **Screenshots** | [`docs/screenshots.html`](docs/screenshots.html) | Full interactive screenshot gallery with click-to-zoom lightbox |
+
 ## Screenshots
 
-> A complete multi-page documentation and showcase website is included in [`docs/`](docs/index.html) ([Overview](docs/index.html) · [Features & Forensics](docs/features.html) · [Formats & Rules](docs/formats.html) · [CLI & API](docs/cli.html) · [Screenshots](docs/screenshots.html)) and is ready for GitHub Pages (`main` branch, `/docs` folder).
-
-| Workspace & Upload (Drag & Drop / Paste) | Report Overview & Triage |
+| Upload Workspace (Drag & Drop / Paste) | Report Overview & Prioritized Triage |
 | :---: | :---: |
 | ![Workspace Home](docs/screenshots/workspace-home.png) | ![Report Overview](docs/screenshots/report-overview.png) |
 
@@ -61,11 +111,19 @@ is reachable only from this machine. You can:
 | :---: | :---: |
 | ![Analytics Charts Dark Mode](docs/screenshots/report-charts-dark.png) | ![Threat Findings](docs/screenshots/report-findings.png) |
 
-| Interactive Log Records & Inspector | Side-by-Side Report Comparison |
+| Log Records Explorer & Row Inspector | Forensics & Extracted Indicators |
 | :---: | :---: |
-| ![Records Explorer](docs/screenshots/report-records.png) | ![Side-by-Side Comparison](docs/screenshots/report-compare.png) |
+| ![Records Explorer](docs/screenshots/report-records.png) | ![Forensics View](docs/screenshots/report-forensics.png) |
 
-## Command-line use
+| Session History Workspace | Side-by-Side Report Comparison |
+| :---: | :---: |
+| ![Session History](docs/screenshots/report-history.png) | ![Side-by-Side Comparison](docs/screenshots/report-compare.png) |
+
+| Multi-Page Documentation Website (`docs/index.html`) |
+| :---: |
+| ![Multi-Page Website Overview](docs/screenshots/site-home.png) |
+
+## Command-Line Interface
 
 ```powershell
 log-analyser .\server.log
@@ -82,6 +140,17 @@ The CLI streams files from disk and has **no application-level size cap** (avail
 disk, and runtime still apply). `--fields` prints the same field statistics the dashboard shows,
 `--markdown` generates a shareable executive brief, `-o` / `--output` writes any output format
 directly to a UTF-8 file, and the text report also lists cross-reference summaries.
+
+### Python library API
+
+```python
+from pathlib import Path
+from log_analyzer import analyze_log_file, render_markdown_report
+
+report = analyze_log_file(Path("sample_logs/web_server_access.log"))
+print(report.risk_level, len(report.findings))
+brief = render_markdown_report(report, title="web_server_access.log")
+```
 
 ## Desktop GUI
 
@@ -149,18 +218,15 @@ Totals are exact. To bound memory, each matrix keeps up to 40 row values and 20 
 and the remainder is grouped into `(other)` rather than dropped. Records missing either field
 are excluded and counted explicitly, so a matrix never silently overstates coverage.
 
-## Reading the result
+## Report Narrative & Priority Triage
 
-The report opens with **What this log shows**: a plain-language reading built from the counts, so
-the numbers arrive with their meaning attached. It answers the obvious questions directly — what
-was scanned and as which format, what time range the records cover (or why no timeline could be
-built at all), how much of it is errors, who the traffic concentrates on, and what the detections
-actually amount to.
+The report opens with **What this log shows**: an executive summary synthesized directly from
+exact counts so metrics arrive with operational context attached. It answers scope, temporal
+coverage, error concentration, top actors, and rule-match distribution.
 
-Then **Start here** ranks at most three things worth looking at, one entry per rule, most severe
-first, each with why it matched and what to do next. A rule that fires 1,381 times is one pattern
-to investigate, not 1,381 separate items, so the triage shows the busiest instance rather than
-whichever was counted first.
+**Priority Triage** then ranks up to three distinct rules by severity, surfacing the rationale
+and recommended remediation step. A rule that fires 1,381 times is consolidated into a single
+actionable pattern centered on the busiest source rather than flooding the summary.
 
 Two collapsible panels keep the rest honest: **Limits that apply to this result** lists only the
 caveats that actually apply to this run (generic parsing, capped evidence, no usable timestamps,

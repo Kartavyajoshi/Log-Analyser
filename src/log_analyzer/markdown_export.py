@@ -57,7 +57,7 @@ def render_markdown_report(
 
     triage = narrative.get("triage") or []
     if triage:
-        lines.extend(["## Start Here (Prioritized Triage)", ""])
+        lines.extend(["## Priority Triage", ""])
         for item in triage:
             meta_parts = [item.get("severity", "LOW")]
             if item.get("count"):
@@ -68,9 +68,9 @@ def render_markdown_report(
                 meta_parts.append(f"line {item['line_number']}")
             lines.append(f"{item.get('rank', '-')}. **{item.get('title', 'Finding')}** ({' · '.join(meta_parts)})")
             if item.get("why"):
-                lines.append(f"   - *Why:* {item['why']}")
+                lines.append(f"   - *Rationale:* {item['why']}")
             if item.get("action"):
-                lines.append(f"   - *Do this:* {item['action']}")
+                lines.append(f"   - *Recommended Action:* {item['action']}")
         lines.append("")
 
     findings = data.get("findings") or []

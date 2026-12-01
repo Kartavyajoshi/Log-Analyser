@@ -4,8 +4,8 @@
     <section class="hero home-hero">
       <div>
         <p class="eyebrow">LOG REVIEW WORKSPACE</p>
-        <h1>Understand what happened.</h1>
-        <p class="hero-copy">Scan operational and security logs, explore activity patterns, and inspect findings against their original lines.</p>
+        <h1>Forensic Log Analysis &amp; Triage.</h1>
+        <p class="hero-copy">Ingest operational, authentication, and web logs locally, correlate behavioral anomalies, and inspect rule matches directly against source records.</p>
         <div class="hero-actions">
           <a class="button primary" href="#upload-section"><span class="button-label">Upload logs below</span><span aria-hidden="true"> ↓</span></a>
           <a class="button secondary" href="{{ url_for('docs') }}">Documentation</a>
@@ -25,12 +25,12 @@
 
 {% include "_sample_cards.html" %}
 
-    <section class="how-it-works" aria-label="How it works">
-      <p class="eyebrow">HOW IT WORKS</p>
+    <section class="how-it-works" aria-label="Analysis workflow">
+      <p class="eyebrow">ANALYSIS WORKFLOW</p>
       <div class="steps-grid">
-        <article class="step-card"><span class="step-number">1</span><h3>Upload or paste logs</h3><p>Drag and drop log files or paste raw lines directly. Inputs are streamed locally and never sent to any cloud service.</p></article>
-        <article class="step-card"><span class="step-number">2</span><h3>Auto-detect format</h3><p>The analyser samples the input to identify the log format, or lets you build a custom regex parser from a sample line.</p></article>
-        <article class="step-card"><span class="step-number">3</span><h3>Investigate &amp; compare</h3><p>Examine findings, visual charts, interactive records, forensics, and side-by-side report comparisons.</p></article>
+        <article class="step-card"><span class="step-number">1</span><h3>Ingest Logs Locally</h3><p>Drag and drop up to 20 rotated files or paste raw excerpts. Inputs stream line by line without leaving this host.</p></article>
+        <article class="step-card"><span class="step-number">2</span><h3>Automated Format Inference</h3><p>Sample records are classified automatically across 18+ parsers, with an interactive regex builder for custom formats.</p></article>
+        <article class="step-card"><span class="step-number">3</span><h3>Correlate, Inspect &amp; Compare</h3><p>Review prioritized findings, severity swimlanes, record-level forensics, and side-by-side report comparisons.</p></article>
       </div>
     </section>
 

@@ -24,4 +24,4 @@ package-dir = { "" = "src" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-log_analyzer = ["templates/**/*.html", "templates/*.html", "static/*.css"]
+log_analyzer = ["templates/**/*.html", "templates/*.html", "static/*.css", "static/*.svg"]

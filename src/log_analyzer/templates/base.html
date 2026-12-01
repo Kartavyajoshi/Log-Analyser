@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Log Analyser{% endblock %}</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='logo.svg') }}">
   <script>
     (function () {
       try {
@@ -18,7 +19,7 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark" aria-hidden="true">L</span><span>Log Analyser <small>WORKSPACE</small></span></a>
+    <a class="brand" href="{{ url_for('index') }}"><img class="brand-logo" src="{{ url_for('static', filename='logo.svg') }}" width="32" height="32" alt=""><span>Log Analyser <small>WORKSPACE</small></span></a>
     <nav class="topbar-links">
       {% block topbar_right %}
       <a class="text-link" href="{{ url_for('upload') }}">＋ New analysis</a>

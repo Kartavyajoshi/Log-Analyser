@@ -20,6 +20,7 @@ a { color: inherit; text-decoration: none; }
 .brand { display: inline-flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 700; letter-spacing: -.02em; }
 .brand small { display: block; margin-top: 2px; color: #78869a; font-size: 8px; font-weight: 700; letter-spacing: .12em; }
 .brand-mark { display: grid; place-items: center; width: 30px; height: 30px; background: #e8effa; color: var(--blue); border-radius: 6px; }
+.brand-logo { display: block; width: 32px; height: 32px; border-radius: 7px; flex: 0 0 32px; }
 .topbar-note, .muted { color: var(--muted); font-size: 13px; }
 .topbar-note { display: inline-flex; align-items: center; gap: 8px; }
 .status-dot { width: 7px; height: 7px; border-radius: 50%; background: #39865e; }

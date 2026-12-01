@@ -13,7 +13,7 @@
 
       {% if report.narrative.triage %}
       <div class="triage">
-        <h3>Start here</h3>
+        <h3>Priority Triage</h3>
         <ol class="triage-list">
           {% for item in report.narrative.triage %}
           <li class="triage-item triage-{{ item.severity|lower }}">
@@ -27,7 +27,7 @@
               <span class="line-pill">{{ 'correlated pattern' if item.kind == 'pattern' else 'single record' }}</span>
             </div>
             <p class="triage-why">{{ item.why }}</p>
-            {% if item.action %}<p class="triage-action"><b>Do this:</b> {{ item.action }}</p>{% endif %}
+            {% if item.action %}<p class="triage-action"><b>Recommended Action:</b> {{ item.action }}</p>{% endif %}
           </li>
           {% endfor %}
         </ol>
