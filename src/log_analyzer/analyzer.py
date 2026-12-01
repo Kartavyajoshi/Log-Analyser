@@ -8,7 +8,7 @@ from collections import Counter
 from contextlib import ExitStack
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any, Callable, Iterable, Mapping
 
 from .format_detection import confirmed_custom_pattern
 from .forensics import (
@@ -1183,6 +1183,7 @@ def analyze_sources(
     custom_pattern: re.Pattern[str] | None = None,
     custom_sample: str | None = None,
     integrity: list[dict[str, Any]] | None = None,
+    progress_callback: Callable[[int, int, str | None], None] | None = None,
 ) -> AnalysisReport:
     """Analyze several named inputs as a single report.
 
@@ -1203,6 +1204,7 @@ def analyze_sources(
         custom_pattern=custom_pattern,
         custom_sample=custom_sample,
         integrity=integrity,
+        progress_callback=progress_callback,
     )
 
 
@@ -1212,6 +1214,7 @@ def _analyze_stream(
     custom_pattern: re.Pattern[str] | None = None,
     custom_sample: str | None = None,
     integrity: list[dict[str, Any]] | None = None,
+    progress_callback: Callable[[int, int, str | None], None] | None = None,
 ) -> AnalysisReport:
     """Single streaming pass shared by analyze_lines and analyze_sources."""
     if custom_pattern is not None:
@@ -1266,6 +1269,8 @@ def _analyze_stream(
 
     for line_number, file_name, raw_line in indexed_lines:
         total_lines += 1
+        if progress_callback is not None and total_lines % 200 == 0:
+            progress_callback(total_lines, suspicious_event_count, file_name)
         # Defensive: a caller may hand over bytes, and a stray non-str would
         # otherwise abort the whole scan.
         if isinstance(raw_line, (bytes, bytearray)):
@@ -1505,6 +1510,8 @@ def _analyze_stream(
     )
     # The narrative reads final counts, so it is built once, at the end.
     report.narrative = build_narrative(report)
+    if progress_callback is not None:
+        progress_callback(total_lines, suspicious_event_count, input_files[-1] if input_files else None)
     return report
 
 

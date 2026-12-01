@@ -18,6 +18,7 @@ Nothing here decides that activity is malicious.
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import io
 import ipaddress
@@ -527,11 +528,33 @@ class HashingRawReader(io.RawIOBase):
 
 
 class HashingTextStream(io.TextIOWrapper):
-    """Text stream over :class:`HashingRawReader`, exposing the digest."""
+    """Text stream over :class:`HashingRawReader`, exposing the digest.
+
+    Automatically decompresses gzip-compressed inputs (magic header ``1f 8b``)
+    on the fly while computing the SHA-256 digest over the exact raw bytes read.
+    """
 
     def __init__(self, raw: Any, encoding: str = "utf-8-sig", errors: str = "replace") -> None:
         self._hasher = HashingRawReader(raw)
-        super().__init__(io.BufferedReader(self._hasher), encoding=encoding, errors=errors)
+        buffered = io.BufferedReader(self._hasher, buffer_size=65536)
+        self._gzip_stream: gzip.GzipFile | None = None
+        self.is_compressed = False
+        byte_stream: Any = buffered
+        if buffered.peek(2)[:2] == b"\x1f\x8b":
+            self._gzip_stream = gzip.GzipFile(fileobj=buffered, mode="rb")
+            byte_stream = io.BufferedReader(self._gzip_stream, buffer_size=65536)
+            self.is_compressed = True
+        super().__init__(byte_stream, encoding=encoding, errors=errors)
+
+    def close(self) -> None:
+        try:
+            super().close()
+        finally:
+            if self._gzip_stream is not None:
+                try:
+                    self._gzip_stream.close()
+                except Exception:
+                    pass
 
     @property
     def digest(self) -> str:

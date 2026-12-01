@@ -80,5 +80,25 @@
     </p>
 {% endblock %}
 {% block scripts %}
+<script>
+  (function () {
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    document.querySelectorAll(".kpi-card strong").forEach((el) => {
+      const raw = el.childNodes[0]?.nodeValue?.trim() || "";
+      const num = Number(raw.replace(/,/g, ""));
+      if (!Number.isFinite(num) || num <= 1 || el.querySelector("small")) return;
+      const start = performance.now();
+      const duration = 340;
+      const step = (now) => {
+        const t = Math.min(1, (now - start) / duration);
+        const eased = 1 - Math.pow(1 - t, 3);
+        el.childNodes[0].nodeValue = Math.round(num * eased).toLocaleString();
+        if (t < 1) requestAnimationFrame(step);
+        else el.childNodes[0].nodeValue = raw;
+      };
+      requestAnimationFrame(step);
+    });
+  })();
+</script>
 {% block report_scripts %}{% endblock %}
 {% endblock %}

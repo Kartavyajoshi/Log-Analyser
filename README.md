@@ -55,20 +55,17 @@ $env:LOG_ANALYSER_PORT = "5050"; log-analyser-web
 | Environment Variable | Default | Purpose |
 | --- | --- | --- |
 | `LOG_ANALYSER_PORT` | `5000` | Local TCP port for `log-analyser-web` (bound strictly to `127.0.0.1`). |
-| `LOG_ANALYSER_MAX_UPLOAD_BYTES` | `268435456` (256 MiB) | Maximum HTTP request body size (`0` disables the web upload cap). |
+| `LOG_ANALYSER_MAX_UPLOAD_BYTES` | `1073741824` (1 GiB / 1,024 MiB) | Maximum HTTP request body size (`0` disables the web upload cap). |
 
 The bind address is intentionally restricted to `127.0.0.1` so the workspace remains strictly local
 to the host machine. Key capabilities include:
 
-- **Drag and drop or select multiple files** (up to 20 at a time); they are analyzed together,
-  and every record is attributed to the file it came from so that "line 1" is never ambiguous.
-- **Paste raw log snippets** directly via the *Paste log snippet* tab with live format detection.
-- **Launch built-in sample datasets** (Apache Web Access, Linux SSH & Auth, Application JSON) in
-  one click to explore the full portal immediately.
-- **Switch between Light and Dark themes** using the topbar toggle (persisted in `localStorage`).
-- **Revisit and compare reports** in [Session History](/history) (`/history`) and
-  [Side-by-Side Comparison](/compare) (`/compare`), which track up to 25 recent in-memory
-  analyses with metric deltas, finding diffs, and IP overlap.
+- **High-capacity streaming & `.gz` support**: Upload plain-text or gzip-compressed (`.log.gz`) files up to **1 GiB (`1,024 MiB`)** by default (or disable via `LOG_ANALYSER_MAX_UPLOAD_BYTES=0`).
+- **Live parsing telemetry**: Browser submissions stream via `/api/analyze-async` with an animated multi-stage pipeline showing real-time lines scanned, throughput (`lines/sec`), and rule matches.
+- **Drag and drop or select up to 20 files**: Analyzed together in a single pass with per-file line attribution.
+- **Paste raw log snippets**: Analyze clipboard excerpts via the *Paste log snippet* tab with live format inference.
+- **Cross-tab indicator pivoting**: Click any IP pill or extracted forensic indicator to pivot directly into Log Records Explorer pre-filtered to that indicator.
+- **Light & Dark themes, Session History & Comparison**: Persisted theme toggle, up to 25 in-memory reports under `/history`, and side-by-side comparisons on `/compare`.
 
 ### Web routes
 
@@ -76,9 +73,11 @@ to the host machine. Key capabilities include:
 | --- | --- |
 | `GET /`, `GET /upload` | Workspace upload page (Drag & Drop, Paste Snippet, Sample Datasets) |
 | `POST /detect-format` | Samples up to 256 KiB locally to detect format or generate a custom regex |
-| `POST /analyze` | Streams uploaded logs, generates integrity digests, and stores the report |
+| `POST /analyze` | Synchronous streaming upload analysis returning full report or redirect |
+| `POST /api/analyze-async`, `GET /api/jobs/<id>` | Background streaming analysis & live line/throughput telemetry JSON |
+| `GET /api/health`, `/api/reports`, `/api/report/<id>` | Programmatic JSON health, history listing, and full report endpoints |
 | `GET /sample/<name>` | One-click analysis of bundled `web`, `ssh`, or `microservice` sample logs |
-| `GET /report/<id>` | Overview: narrative, prioritized triage, ingestion quality, and exports |
+| `GET /report/<id>` | Overview: narrative, priority triage, ingestion quality, and exports |
 | `GET /report/<id>/charts` | Analytics & Charts: distributions, entity rankings, timeline, severity swimlane |
 | `GET /report/<id>/findings` | Threat Findings & Alerts with severity chips, MITRE ATT&CK, and copyable evidence |
 | `GET /report/<id>/records` | Interactive Log Records Explorer with AND/OR/NOT filters and Row Inspector |
@@ -99,6 +98,7 @@ A complete multi-page static documentation and showcase website is included in [
 | **Features & Forensics** | [`docs/features.html`](docs/features.html) | Narrative triage, forensic artifacts, workspace enhancements, export matrix |
 | **Formats & Rules** | [`docs/formats.html`](docs/formats.html) | Searchable log format catalog, detection categories, MITRE ATT&CK policy |
 | **CLI & API** | [`docs/cli.html`](docs/cli.html) | CLI flags, environment variables, Python API, Desktop GUI, evidence caps |
+| **Benchmarks** | [`docs/benchmarks.html`](docs/benchmarks.html) | Measured local throughput, memory scaling, and tool comparison matrix |
 | **Screenshots** | [`docs/screenshots.html`](docs/screenshots.html) | Full interactive screenshot gallery with click-to-zoom lightbox |
 
 ## Screenshots
@@ -365,17 +365,35 @@ counted and flagged as likely binary. Non-string and `bytes` input is tolerated.
 JSON — an integer literal past the integer-conversion limit, or deeply nested arrays — falls back
 to text parsing instead of raising, which previously aborted the entire analysis on a single line.
 
-**Web upload cap:** 256 MiB by default, configurable with the `LOG_ANALYSER_MAX_UPLOAD_BYTES`
-environment variable (`0` disables it). Past the cap the app returns a clear message rather than
-failing obscurely. This is an application-level limit chosen for a local tool; it is not a
-statement about any hosting platform. Local analysis via the CLI has no app-level cap.
+**Web upload cap:** **1 GiB (`1,024 MiB`)** by default (plain text or `.gz` compressed logs),
+configurable with `LOG_ANALYSER_MAX_UPLOAD_BYTES` (`0` disables the cap). Past the cap the
+application returns an explicit 413 guidance page rather than failing obscurely. Local CLI
+analysis has no application-level size cap.
 
-Analysis is a single streaming pass and retains only bounded aggregates. Measured on the
-development machine, peak memory was flat as input grew (a 4× larger input used the same peak).
-Throughput is roughly **1,500–3,000 records per second** depending on the machine and the
-records; a synthetic 1,000-line-per-second-class workload is dominated by the detection rules,
-which run every pattern over every line. If you need more throughput, the rules are the place to
-optimize.
+## Benchmarks & Tool Comparison
+
+Reproducible local measurements on Windows 11 (Python 3.14.7) running the bundled harness
+(`python -m log_analyzer.benchmark --sizes 5000 10000 25000`) over a deterministic mixed-format
+workload (Apache access, OpenSSH auth, JSON microservice, and ISO warning records with 40%
+rule-match density):
+
+| Workload | Payload | Elapsed (no tracer) | Throughput | Peak Traced Python Memory |
+| --- | ---: | ---: | ---: | ---: |
+| 5,000 lines | 0.47 MiB | 6.665 s | 750 records/s | 4.17 MiB |
+| 10,000 lines | 0.94 MiB | 10.329 s | 968 records/s | 5.67 MiB |
+| 25,000 lines | 2.35 MiB | 31.619 s | 791 records/s | 8.87 MiB |
+
+Peak memory remains tightly bounded as input scales because aggregates and evidence buffers use
+fixed caps rather than retaining raw lines.
+
+| Capability | Log Analyser v2.0 | ripgrep / grep | GoAccess | lnav | ELK / Splunk |
+| --- | --- | --- | --- | --- | --- |
+| Deployment | Single Python package | Native binary | C binary | C++ TUI binary | Clustered stack |
+| Memory Model | Bounded streaming (~9 MiB) | Line streaming | In-memory tables | SQLite + mmap | Distributed index |
+| Formats | 18+ families + `.gz` + regex | Plain regex | Web logs primarily | Multi-format TUI | Ingestion pipelines |
+| Security & ATT&CK | 24 rules + correlation + ATT&CK | Manual regex | Traffic analytics | SQL highlights | Full SIEM engine |
+| Forensics | SHA-256, IOCs, timelines, gaps | None | None | Time alignment | Add-on pipelines |
+| Local Privacy | Strictly `127.0.0.1` | Local | Local | Local | Deployment-dependent |
 
 ## Privacy
 

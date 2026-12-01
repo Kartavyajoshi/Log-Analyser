@@ -3,9 +3,13 @@ from __future__ import annotations
 import os
 import re
 import secrets
+import shutil
+import tempfile
+import threading
+import time
 import uuid
 from contextlib import ExitStack
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 
 from flask import Flask, Response, flash, jsonify, redirect, render_template, request, url_for
 from werkzeug.exceptions import RequestEntityTooLarge
@@ -32,17 +36,21 @@ FORMAT_HINTS = {
 MAX_UPLOAD_FILES = 20
 
 # Browser upload cap. Local file analysis through the CLI has no such cap.
-# 256 MiB is deliberately generous for a local tool while still failing
-# with a clear message instead of exhausting memory on an accidental huge
-# upload. Override with LOG_ANALYSER_MAX_UPLOAD_BYTES (0 disables the cap).
-DEFAULT_MAX_UPLOAD_BYTES = 256 * 1024 * 1024
+# 1 GiB (1024 MiB) allows large rotated batches and gzip-compressed archives
+# while still failing cleanly on runaway requests. Override with
+# LOG_ANALYSER_MAX_UPLOAD_BYTES (0 disables the cap).
+DEFAULT_MAX_UPLOAD_BYTES = 1024 * 1024 * 1024
 
 MAX_DISPLAY_NAME_LENGTH = 200
 MAX_STORED_REPORTS = 25
+MAX_STORED_JOBS = 50
 
 # In-memory store for completed analyses. Each entry is:
 # {"report": <dict>, "filename": <str>, "filenames": <list[str]>}
 _reports: dict[str, dict[str, Any]] = {}
+_reports_lock = threading.Lock()
+_jobs: dict[str, dict[str, Any]] = {}
+_jobs_lock = threading.Lock()
 
 
 def _store_report(
@@ -52,14 +60,28 @@ def _store_report(
     filenames: list[str],
 ) -> None:
     """Save a completed report in the bounded in-memory workspace store."""
-    _reports[report_id] = {
-        "report": report_dict,
-        "filename": filename,
-        "filenames": list(filenames),
-    }
-    while len(_reports) > MAX_STORED_REPORTS:
-        oldest = next(iter(_reports))
-        del _reports[oldest]
+    with _reports_lock:
+        _reports[report_id] = {
+            "report": report_dict,
+            "filename": filename,
+            "filenames": list(filenames),
+        }
+        while len(_reports) > MAX_STORED_REPORTS:
+            oldest = next(iter(_reports))
+            del _reports[oldest]
+
+
+def _update_job(target_job_id: str, **updates: Any) -> dict[str, Any] | None:
+    """Thread-safely update or initialize an async parsing job record."""
+    with _jobs_lock:
+        if target_job_id not in _jobs:
+            _jobs[target_job_id] = {"job_id": target_job_id, **updates}
+            while len(_jobs) > MAX_STORED_JOBS:
+                oldest = next(iter(_jobs))
+                del _jobs[oldest]
+        else:
+            _jobs[target_job_id].update(updates)
+        return dict(_jobs[target_job_id])
 
 
 def _primary_source(report_dict: dict[str, Any]) -> str:
@@ -373,37 +395,11 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
 
     @app.post("/analyze")
     def analyze():
-        uploaded_files = [
-            storage
-            for storage in request.files.getlist("log_file")
-            if storage is not None and storage.filename
-        ]
-        if not uploaded_files:
-            return render_index("Choose at least one log file to analyze.", 400)
-        file_limit = app.config.get("MAX_UPLOAD_FILES", MAX_UPLOAD_FILES)
-        if len(uploaded_files) > file_limit:
-            return render_index(
-                f"Analyze at most {file_limit} files at a time. "
-                f"{len(uploaded_files)} were submitted.",
-                400,
-            )
-
-        selected_format = request.form.get("log_format", "auto")
-        if selected_format not in {"auto", "custom", "generic", *FORMAT_HINTS}:
-            return render_index("Choose one of the listed log format options.", 400)
-        source_hint = selected_format if selected_format in FORMAT_HINTS else None
-        custom_regex = None
-        custom_sample = None
-        if selected_format == "custom":
-            custom_pattern = request.form.get("custom_pattern", "")
-            custom_sample = request.form.get("custom_sample", "")
-            try:
-                custom_regex = confirmed_custom_pattern(custom_pattern, custom_sample)
-            except (re.error, ValueError) as exc:
-                return render_index(
-                    f"Could not confirm the generated custom parser: {exc}",
-                    400,
-                )
+        parsed, err = _validate_upload_request()
+        if err is not None:
+            message, status_code = err
+            return render_index(message, status_code)
+        uploaded_files, source_hint, custom_regex, custom_sample = parsed
 
         display_names = [safe_display_name(item.filename or "") for item in uploaded_files]
         integrity: list[dict[str, Any]] = []
@@ -538,6 +534,204 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
             compare_error=compare_error,
         )
 
+    def _validate_upload_request():
+        uploaded_files = [
+            storage
+            for storage in request.files.getlist("log_file")
+            if storage is not None and storage.filename
+        ]
+        if not uploaded_files:
+            return None, ("Choose at least one log file to analyze.", 400)
+        file_limit = app.config.get("MAX_UPLOAD_FILES", MAX_UPLOAD_FILES)
+        if len(uploaded_files) > file_limit:
+            return None, (
+                f"Analyze at most {file_limit} files at a time. "
+                f"{len(uploaded_files)} were submitted.",
+                400,
+            )
+        selected_format = request.form.get("log_format", "auto")
+        if selected_format not in {"auto", "custom", "generic", *FORMAT_HINTS}:
+            return None, ("Choose one of the listed log format options.", 400)
+        source_hint = selected_format if selected_format in FORMAT_HINTS else None
+        custom_regex = None
+        custom_sample = None
+        if selected_format == "custom":
+            custom_pattern = request.form.get("custom_pattern", "")
+            custom_sample = request.form.get("custom_sample", "")
+            try:
+                custom_regex = confirmed_custom_pattern(custom_pattern, custom_sample)
+            except (re.error, ValueError) as exc:
+                return None, (f"Could not confirm the generated custom parser: {exc}", 400)
+        return (uploaded_files, source_hint, custom_regex, custom_sample), None
+
+    @app.get("/api/health")
+    def api_health():
+        from . import __version__
+
+        return jsonify(
+            status="ok",
+            version=__version__,
+            max_upload_bytes=app.config.get("MAX_CONTENT_LENGTH"),
+            max_upload_files=app.config.get("MAX_UPLOAD_FILES", MAX_UPLOAD_FILES),
+            reports_in_memory=len(_reports),
+        )
+
+    @app.get("/api/reports")
+    def api_reports():
+        return jsonify(reports=_history_items())
+
+    @app.get("/api/report/<report_id>")
+    def api_report_detail(report_id: str):
+        stored = _reports.get(report_id)
+        if stored is None:
+            return jsonify(error="Report not found or expired."), 404
+        return jsonify(
+            report_id=report_id,
+            filename=stored["filename"],
+            filenames=stored["filenames"],
+            report=stored["report"],
+        )
+
+    @app.post("/api/analyze-async")
+    def api_analyze_async():
+        parsed, err = _validate_upload_request()
+        if err is not None:
+            message, status_code = err
+            return jsonify(error=message), status_code
+        uploaded_files, source_hint, custom_regex, custom_sample = parsed
+        display_names = [safe_display_name(item.filename or "") for item in uploaded_files]
+
+        staged: list[tuple[str, Any]] = []
+        total_bytes = 0
+        try:
+            for name, storage in zip(display_names, uploaded_files):
+                spool = tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024)
+                shutil.copyfileobj(storage.stream, spool, length=128 * 1024)
+                total_bytes += spool.tell()
+                spool.seek(0)
+                staged.append((name, spool))
+        except Exception:
+            for _, spool in staged:
+                spool.close()
+            raise
+
+        job_id = uuid.uuid4().hex[:12]
+        started_monotonic = time.perf_counter()
+        _update_job(
+            job_id,
+            status="running",
+            stage="Ingesting & hashing input stream",
+            stage_index=1,
+            lines_scanned=0,
+            alerts_found=0,
+            current_file=display_names[0],
+            file_count=len(display_names),
+            bytes_total=total_bytes,
+            elapsed_seconds=0.0,
+            throughput_lps=0,
+            report_id=None,
+            redirect_url=None,
+            error=None,
+        )
+
+        def worker() -> None:
+            integrity: list[dict[str, Any]] = []
+
+            def on_progress(lines: int, alerts: int, active_file: str | None) -> None:
+                elapsed = max(time.perf_counter() - started_monotonic, 0.001)
+                if lines < 500:
+                    stage, idx = "Normalizing records & inferring schema", 2
+                elif alerts > 0:
+                    stage, idx = "Evaluating detection rules & MITRE ATT&CK", 3
+                else:
+                    stage, idx = "Computing field statistics & forensic timelines", 3
+                _update_job(
+                    job_id,
+                    stage=stage,
+                    stage_index=idx,
+                    lines_scanned=lines,
+                    alerts_found=alerts,
+                    current_file=active_file or display_names[0],
+                    elapsed_seconds=round(elapsed, 2),
+                    throughput_lps=int(lines / elapsed),
+                )
+
+            def sources() -> Iterable[tuple[str, Iterable[str]]]:
+                with ExitStack() as stack:
+                    for name, spool in staged:
+                        stream = stack.enter_context(HashingTextStream(spool))
+                        record: dict[str, Any] = {
+                            "file": name,
+                            "algorithm": "sha256",
+                            "digest": "",
+                            "bytes": 0,
+                        }
+                        integrity.append(record)
+                        yield name, stream
+                        record["digest"] = stream.digest
+                        record["bytes"] = stream.bytes_read
+
+            try:
+                report = analyze_sources(
+                    sources(),
+                    source_hint=source_hint,
+                    custom_pattern=custom_regex,
+                    custom_sample=custom_sample,
+                    progress_callback=on_progress,
+                )
+                _update_job(
+                    job_id,
+                    stage="Synthesizing narrative & priority triage",
+                    stage_index=4,
+                    lines_scanned=report.total_lines,
+                    alerts_found=report.suspicious_event_count,
+                )
+                report.input_integrity = [
+                    integrity_record(item["file"], item["digest"], item["bytes"])
+                    for item in integrity
+                ]
+                report_id = uuid.uuid4().hex[:12]
+                report_dict = report.to_dict()
+                _store_report(report_id, report_dict, display_names[0], display_names)
+                elapsed = max(time.perf_counter() - started_monotonic, 0.001)
+                _update_job(
+                    job_id,
+                    status="done",
+                    stage="Analysis complete",
+                    stage_index=5,
+                    lines_scanned=report.total_lines,
+                    alerts_found=report.suspicious_event_count,
+                    elapsed_seconds=round(elapsed, 2),
+                    throughput_lps=int(report.total_lines / elapsed),
+                    report_id=report_id,
+                    redirect_url=f"/report/{report_id}",
+                )
+            except Exception as exc:
+                _update_job(
+                    job_id,
+                    status="error",
+                    stage="Analysis failed",
+                    error=str(exc),
+                )
+            finally:
+                for _, spool in staged:
+                    try:
+                        spool.close()
+                    except Exception:
+                        pass
+
+        threading.Thread(target=worker, daemon=True).start()
+        return jsonify(job_id=job_id, poll_url=url_for("api_job_status", job_id=job_id)), 202
+
+    @app.get("/api/jobs/<job_id>")
+    def api_job_status(job_id: str):
+        with _jobs_lock:
+            job = _jobs.get(job_id)
+            snapshot = dict(job) if job is not None else None
+        if snapshot is None:
+            return jsonify(error="Analysis job not found."), 404
+        return jsonify(snapshot)
+
     return app
 
 
@@ -555,7 +749,7 @@ def main() -> None:
         port = 5000
     if not 0 < port < 65536:
         port = 5000
-    create_app().run(host="127.0.0.1", port=port, debug=False)
+    create_app().run(host="127.0.0.1", port=port, debug=False, threaded=True)
 
 
 if __name__ == "__main__":

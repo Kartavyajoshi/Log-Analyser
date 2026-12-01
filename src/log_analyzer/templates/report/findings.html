@@ -35,7 +35,7 @@
               <span class="category-chip category-{{ finding.category }}">{{ finding.category_label }}</span>
               <span class="confidence" title="How specific the matching rule is, not how likely an incident is">{{ finding.confidence_label }}</span>
               {% if finding.count %}<span class="line-pill">{{ finding.count }} event(s)</span>{% endif %}
-              {% if finding.ip %}<span class="ip-pill">{{ finding.ip }}</span>{% endif %}
+              {% if finding.ip %}<a class="ip-pill ip-pivot" href="{{ url_for('report_records', report_id=report_id, q=finding.ip) }}" title="Pivot to records for {{ finding.ip }}">{{ finding.ip }}</a>{% endif %}
               {% if finding.line_number %}<a class="line-pill" href="#alert-line-{{ finding.line_number }}">Open line {{ finding.line_number }}</a>{% endif %}
             </div>
             <h3>{{ finding.title }}</h3>
@@ -197,6 +197,7 @@
       copyBtn.addEventListener("click", () => {
         navigator.clipboard?.writeText(event.evidence || "").then(() => {
           copyBtn.textContent = "Copied!";
+          window.showWorkspaceToast?.("Raw log line copied to clipboard");
           setTimeout(() => { copyBtn.textContent = "Copy raw line"; }, 1800);
         }).catch(() => {});
       });

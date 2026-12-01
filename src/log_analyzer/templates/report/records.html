@@ -429,6 +429,13 @@
       recordLimit += 50;
       renderRecords();
     });
+    const urlParams = new URLSearchParams(window.location.search);
+    const initialQuery = urlParams.get("q");
+    const initialLevel = urlParams.get("level");
+    const initialSource = urlParams.get("source");
+    if (initialQuery && recordSearch) recordSearch.value = initialQuery;
+    if (initialLevel && recordLevel) recordLevel.value = initialLevel;
+    if (initialSource && recordSource) recordSource.value = initialSource;
     renderRecords();
 
   </script>
