@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Benchmarks &amp; Tool Comparison · Log Analyser</title>
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
+  <link rel="stylesheet" href="assets/site.css">
+  <script src="assets/site.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="index.html">
+        <img class="brand-logo" src="assets/logo.svg" width="34" height="34" alt="">
+        <span>Log Analyser <small>DOCUMENTATION &amp; PORTAL</small></span>
+      </a>
+      <nav class="site-nav" id="site-nav" aria-label="Primary">
+        <a href="index.html">Overview</a>
+        <a href="features.html">Features &amp; Forensics</a>
+        <a href="formats.html">Formats &amp; Rules</a>
+        <a href="cli.html">CLI &amp; API</a>
+        <a href="benchmarks.html" class="active">Benchmarks</a>
+        <a href="screenshots.html">Screenshots</a>
+      </nav>
+      <div class="header-actions">
+        <button type="button" class="theme-btn" id="site-theme-toggle" aria-label="Toggle theme">☾ Dark</button>
+        <button type="button" class="menu-btn" id="site-menu-toggle" aria-expanded="false" aria-controls="site-nav">Menu</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <p class="eyebrow">PERFORMANCE &amp; ARCHITECTURAL COMPARISON</p>
+    <h1>Benchmarks &amp; Tool Comparison</h1>
+    <p class="lead">Reproducible local throughput and bounded-memory measurements paired with an honest architectural comparison against established log utilities and SIEM platforms.</p>
+
+    <section class="section">
+      <h2>1. Reproducible Local Benchmark</h2>
+      <p class="muted" style="margin-bottom:14px">
+        Measured on Windows 11 (Python 3.14.7) running a deterministic mixed-format workload (Apache access, OpenSSH auth, JSON microservice, and ISO warning records with 40% rule-match density) via <code>python -m log_analyzer.benchmark</code>. Throughput is measured without tracer hooks; peak memory is measured separately via <code>tracemalloc</code>.
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Workload Size</th>
+              <th>Payload</th>
+              <th>Elapsed</th>
+              <th>Throughput</th>
+              <th>Peak Traced Python Memory</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>5,000 records</strong></td>
+              <td>0.47 MiB</td>
+              <td>6.665 s</td>
+              <td>750 records/s</td>
+              <td>4.17 MiB</td>
+            </tr>
+            <tr>
+              <td><strong>10,000 records</strong></td>
+              <td>0.94 MiB</td>
+              <td>10.329 s</td>
+              <td>968 records/s</td>
+              <td>5.67 MiB</td>
+            </tr>
+            <tr>
+              <td><strong>25,000 records</strong></td>
+              <td>2.35 MiB</td>
+              <td>31.619 s</td>
+              <td>791 records/s</td>
+              <td>8.87 MiB</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="code-card" style="margin-top:14px">
+        <div class="code-head">
+          <span>Reproduce on your workstation</span>
+          <button type="button" class="copy-btn">Copy</button>
+        </div>
+        <pre><code>python -m log_analyzer.benchmark --sizes 5000 10000 25000</code></pre>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>2. Architectural Comparison with Established Tools</h2>
+      <p class="muted" style="margin-bottom:14px">
+        Log Analyser is a pure-Python single-pass analytical workbench — it trades raw C/Rust regex scanning speed for multi-format normalization, explainable MITRE ATT&amp;CK correlation, forensic timelines, and browser-native visualization with zero infrastructure setup.
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Capability</th>
+              <th>Log Analyser v2.0</th>
+              <th>ripgrep / grep</th>
+              <th>GoAccess</th>
+              <th>lnav</th>
+              <th>ELK / Splunk</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Deployment Footprint</strong></td>
+              <td>Single Python package (Flask + CLI)</td>
+              <td>Single native binary</td>
+              <td>Single C binary</td>
+              <td>Single C++ TUI binary</td>
+              <td>Clustered JVM / database stack</td>
+            </tr>
+            <tr>
+              <td><strong>Memory Model</strong></td>
+              <td>Bounded single-pass streaming (~9 MiB ceiling)</td>
+              <td>Line-buffered streaming</td>
+              <td>In-memory hash tables / B-tree</td>
+              <td>Indexed SQLite + file mmap</td>
+              <td>Persistent distributed index</td>
+            </tr>
+            <tr>
+              <td><strong>Format Normalization</strong></td>
+              <td>18+ families + <code>.gz</code> + custom regex wizard</td>
+              <td>Plain text / regex search only</td>
+              <td>Web access logs primarily</td>
+              <td>Multi-format TUI log viewer</td>
+              <td>Extensive ingestion pipelines</td>
+            </tr>
+            <tr>
+              <td><strong>Security Correlation &amp; ATT&amp;CK</strong></td>
+              <td>24+ rules + behavioral correlation + justified ATT&amp;CK</td>
+              <td>None (manual regex)</td>
+              <td>None (traffic analytics)</td>
+              <td>SQL queries / highlights</td>
+              <td>Full SIEM correlation &amp; rules</td>
+            </tr>
+            <tr>
+              <td><strong>Forensic Integrity &amp; Timelines</strong></td>
+              <td>SHA-256 byte digest, IOCs, entity timelines, gap check</td>
+              <td>None</td>
+              <td>None</td>
+              <td>Timestamp alignment</td>
+              <td>Requires separate pipeline/add-ons</td>
+            </tr>
+            <tr>
+              <td><strong>Local Privacy / Zero Telemetry</strong></td>
+              <td>100% local (<code>127.0.0.1</code> only)</td>
+              <td>100% local</td>
+              <td>100% local</td>
+              <td>100% local</td>
+              <td>Depends on self-hosted vs. cloud</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>Log Analyser v2.0.0 · MIT License · Local-first log analysis</span>
+      <div class="footer-links">
+        <a href="index.html">Overview</a>
+        <a href="features.html">Features</a>
+        <a href="formats.html">Formats &amp; Rules</a>
+        <a href="cli.html">CLI &amp; API</a>
+        <a href="benchmarks.html">Benchmarks</a>
+        <a href="screenshots.html">Screenshots</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

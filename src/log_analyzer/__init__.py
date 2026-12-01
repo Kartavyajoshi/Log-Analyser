@@ -35,7 +35,7 @@ __all__ = [
     "time_bucket",
 ]
 
-__version__ = "1.1.0"
+__version__ = "2.0.0"
 
 
 def create_app(test_config: dict[str, Any] | None = None) -> Flask:

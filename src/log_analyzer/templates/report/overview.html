@@ -340,6 +340,7 @@
               : "";
             exportNote.textContent = `Saved ${file.name}.${capped}`;
           }
+          window.showWorkspaceToast?.(`Exported ${file.name}`);
         } catch (error) {
           if (exportNote) {
             exportNote.textContent = `Could not build that export: ${error.message}`;
@@ -354,6 +355,7 @@
         navigator.clipboard.writeText(text).then(() => {
           const orig = btn.textContent;
           btn.textContent = "Copied!";
+          window.showWorkspaceToast?.("SHA-256 digest copied to clipboard");
           setTimeout(() => { btn.textContent = orig; }, 2000);
         }).catch(() => {});
       });

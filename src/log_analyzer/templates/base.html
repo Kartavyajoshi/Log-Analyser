@@ -42,7 +42,20 @@
     {% endfor %}
     {% block content %}{% endblock %}
   </main>
+  <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
   <script>
+    window.showWorkspaceToast = function (message) {
+      const region = document.getElementById("toast-region");
+      if (!region || !message) return;
+      const toast = document.createElement("div");
+      toast.className = "toast";
+      toast.textContent = message;
+      region.append(toast);
+      setTimeout(() => {
+        toast.classList.add("is-leaving");
+        setTimeout(() => toast.remove(), 220);
+      }, 2400);
+    };
     (function () {
       const toggle = document.getElementById("theme-toggle");
       if (!toggle) return;

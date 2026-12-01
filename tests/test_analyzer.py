@@ -1937,7 +1937,14 @@ class WorkspaceEnhancementsTests(unittest.TestCase):
 
     def test_multi_page_static_website_links_and_assets_exist(self):
         docs_dir = Path(__file__).resolve().parents[1] / "docs"
-        pages = ["index.html", "features.html", "formats.html", "cli.html", "screenshots.html"]
+        pages = [
+            "index.html",
+            "features.html",
+            "formats.html",
+            "cli.html",
+            "benchmarks.html",
+            "screenshots.html",
+        ]
         self.assertTrue((docs_dir / ".nojekyll").is_file())
         for name in pages:
             page_path = docs_dir / name
@@ -1953,6 +1960,75 @@ class WorkspaceEnhancementsTests(unittest.TestCase):
                     (docs_dir / target).exists(),
                     f"broken local link {attr!r} in {name}",
                 )
+
+    def test_hashing_text_stream_decompresses_gzip_while_digesting_raw_bytes(self):
+        import gzip
+        from log_analyzer.forensics import HashingTextStream
+
+        raw_log = b"2026-10-09T10:00:00Z INFO compressed service started\n"
+        gz_payload = gzip.compress(raw_log)
+        stream = HashingTextStream(io.BytesIO(gz_payload))
+        lines = list(stream)
+        digest = stream.digest
+        byte_count = stream.bytes_read
+        stream.close()
+
+        self.assertTrue(stream.is_compressed)
+        self.assertEqual(lines, ["2026-10-09T10:00:00Z INFO compressed service started\n"])
+        self.assertEqual(byte_count, len(gz_payload))
+        self.assertEqual(digest, hashlib.sha256(gz_payload).hexdigest())
+
+    def test_api_health_reports_and_async_analysis_endpoints(self):
+        import time
+
+        health = self.client.get("/api/health")
+        self.assertEqual(health.status_code, 200)
+        health_data = health.get_json()
+        self.assertEqual(health_data["status"], "ok")
+        self.assertGreaterEqual(health_data["max_upload_bytes"], 1024 * 1024 * 1024)
+
+        resp = self.client.post(
+            "/api/analyze-async",
+            data={
+                "log_file": (
+                    io.BytesIO(b'203.0.113.5 - - [09/Oct/2026:10:00:00 +0000] "GET /.env HTTP/1.1" 404 10\n'),
+                    "async.log",
+                )
+            },
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(resp.status_code, 202)
+        payload = resp.get_json()
+        poll_url = payload["poll_url"]
+
+        snapshot = None
+        for _ in range(50):
+            poll = self.client.get(poll_url)
+            self.assertEqual(poll.status_code, 200)
+            snapshot = poll.get_json()
+            if snapshot["status"] == "done":
+                break
+            time.sleep(0.05)
+
+        self.assertIsNotNone(snapshot)
+        self.assertEqual(snapshot["status"], "done")
+        self.assertTrue(snapshot["report_id"])
+
+        detail = self.client.get(f"/api/report/{snapshot['report_id']}")
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(detail.get_json()["filename"], "async.log")
+
+        listing = self.client.get("/api/reports")
+        self.assertEqual(listing.status_code, 200)
+        self.assertEqual(len(listing.get_json()["reports"]), 1)
+
+    def test_benchmark_module_runs_and_reports_metrics(self):
+        from log_analyzer.benchmark import run_benchmark
+
+        data = run_benchmark(sizes=(50,))
+        self.assertEqual(len(data["runs"]), 1)
+        self.assertEqual(data["runs"][0]["lines"], 50)
+        self.assertGreater(data["runs"][0]["records_per_second"], 0)
 
 
 def cross_tabs(statistics):

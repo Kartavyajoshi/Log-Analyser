@@ -15,10 +15,10 @@
           <h3>{{ group.label }} <span class="chart-total">{{ group.distinct }} distinct · {{ group.occurrences }} occurrence(s)</span></h3>
           <div class="chips">
             {% for item in group["values"] %}
-            <span class="indicator-chip" title="first seen line {{ item.first_line }}, last seen line {{ item.last_line }}">
+            <a class="indicator-chip indicator-pivot" href="{{ url_for('report_records', report_id=report_id, q=item.value) }}" title="Filter log records by {{ item.value }} (first seen line {{ item.first_line }}, last seen line {{ item.last_line }})">
               <code class="mono">{{ item.value }}</code>
               {% if item.count > 1 %}<b>{{ item.count }}&times;</b>{% endif %}
-            </span>
+            </a>
             {% endfor %}
           </div>
           {% if group.values_truncated %}<p class="muted quality-note">Showing the {{ group["values"]|length }} most frequent of {{ group.distinct }} distinct values.</p>{% endif %}
@@ -201,7 +201,7 @@
       <div class="panel-heading"><div><p class="eyebrow">NETWORK CONTEXT</p><h2>IP activity</h2></div></div>
       <div class="table-wrap"><table><thead><tr><th>IP ADDRESS</th><th>LOG EVENTS</th><th>ALERT MATCHES</th><th>LINE ALERT RATE</th></tr></thead>
         <tbody>{% for activity in report.ip_activity %}{% set alert_rate = activity.suspicious_events / activity.events * 100 if activity.events else 0 %}
-          <tr><td class="mono">{{ activity.ip }}</td><td>{{ activity.events }}</td><td>{{ activity.suspicious_events }}</td>
+          <tr><td class="mono"><a class="ip-pill ip-pivot" href="{{ url_for('report_records', report_id=report_id, q=activity.ip) }}" title="Inspect records for {{ activity.ip }}">{{ activity.ip }}</a></td><td>{{ activity.events }}</td><td>{{ activity.suspicious_events }}</td>
             <td><div class="rate-cell"><span class="rate-track" role="img" aria-label="{{ alert_rate|round(1) }} percent of this IP's events matched a line-level rule"><span style="width: {{ alert_rate|round(1) }}%"></span></span><span class="rate-value">{{ alert_rate|round(1) }}%</span></div></td>
           </tr>{% endfor %}</tbody>
       </table></div>

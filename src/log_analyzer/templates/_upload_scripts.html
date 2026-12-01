@@ -16,6 +16,7 @@
     const customPattern = document.getElementById("custom-pattern");
     const customSample = document.getElementById("custom-sample");
     const detectUrl = {{ url_for("detect_format")|tojson }};
+    const asyncAnalyzeUrl = {{ url_for("api_analyze_async")|tojson }};
     const selectedFileList = document.getElementById("selected-file-list");
     const maxUploadFiles = {{ max_upload_files }};
     const modeTabs = document.querySelectorAll(".mode-tab");
@@ -26,12 +27,22 @@
     const pasteMeta = document.getElementById("paste-meta");
     const applyPasteBtn = document.getElementById("apply-paste-btn");
     const pasteSampleBtn = document.getElementById("paste-sample-btn");
+    const telemetryBox = document.getElementById("parsing-telemetry");
+    const telemetryStage = document.getElementById("telemetry-stage");
+    const telemetryFile = document.getElementById("telemetry-file");
+    const telemetryBar = document.getElementById("telemetry-progress-bar");
+    const telemetryLines = document.getElementById("telemetry-lines");
+    const telemetryRate = document.getElementById("telemetry-rate");
+    const telemetryAlerts = document.getElementById("telemetry-alerts");
+    const telemetryElapsed = document.getElementById("telemetry-elapsed");
+    const telemetryStages = document.querySelectorAll("#telemetry-stages li");
     let currentMode = "files";
     let genericSamples = [];
     const formatBytes = (bytes) => {
       if (bytes < 1024) return `${bytes} B`;
       if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
-      return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
+      if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
+      return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GiB`;
     };
     const renderSelectedFiles = () => {
       if (!selectedFileList) return;
@@ -48,6 +59,29 @@
         item.append(name, size);
         return item;
       }));
+    };
+    const readSampleText = async (file) => {
+      const slice = file.slice(0, 256 * 1024);
+      const isGzip = file.name.toLowerCase().endsWith(".gz");
+      if (isGzip && typeof DecompressionStream !== "undefined") {
+        try {
+          const decompressed = slice.stream().pipeThrough(new DecompressionStream("gzip"));
+          const reader = decompressed.getReader();
+          const chunks = [];
+          let total = 0;
+          while (total < 128 * 1024) {
+            const {done, value} = await reader.read();
+            if (done) break;
+            chunks.push(value);
+            total += value.byteLength;
+          }
+          reader.cancel().catch(() => {});
+          return new TextDecoder("utf-8", {fatal: false}).decode(await new Blob(chunks).arrayBuffer());
+        } catch (e) {
+          return "";
+        }
+      }
+      return await slice.text();
     };
     const setFormatError = (message) => {
       formatStatus.textContent = message;
@@ -115,7 +149,7 @@
       }
       submitButton.disabled = true;
       analyzeStatus.hidden = false;
-      analyzeStatus.textContent = "Checking a small sample to identify the format…";
+      analyzeStatus.textContent = "Inspecting sample lines for format inference…";
       formatAssist.hidden = false;
       formatChoiceWrap.hidden = true;
       formatChoice.required = false;
@@ -125,7 +159,14 @@
       customConfirm.disabled = true;
       formatStatus.classList.remove("format-detection-error");
       try {
-        const sample = await fileInput.files[0].slice(0, 256 * 1024).text();
+        const firstFile = fileInput.files[0];
+        const sample = await readSampleText(firstFile);
+        if (!sample && firstFile.name.toLowerCase().endsWith(".gz")) {
+          formatStatus.textContent = `Compressed archive “${firstFile.name}” staged. Gzip stream decompression and format inference will execute during analysis.`;
+          submitButton.disabled = false;
+          analyzeStatus.hidden = true;
+          return;
+        }
         const response = await fetch(detectUrl, {
           method: "POST",
           headers: {"Content-Type": "application/json"},
@@ -137,13 +178,13 @@
         const sourceSummary = Object.entries(result.sources || {})
           .map(([name, count]) => `${name}: ${count}`).join(" · ");
         const fileNote = fileInput.files.length > 1
-          ? ` Sample taken from “${fileInput.files[0].name}”; all ${fileInput.files.length} files will be scanned.`
-          : " The complete input will be scanned after you continue.";
+          ? ` Sample taken from “${firstFile.name}”; all ${fileInput.files.length} files will be scanned.`
+          : " The complete input will stream upon submission.";
         formatStatus.textContent = result.parsed
-          ? `Sample checked: ${result.recognized} recognized, ${result.generic} generic`
+          ? `Sample verified: ${result.recognized} recognized, ${result.generic} generic`
             + (sourceSummary ? ` (${sourceSummary})` : "")
             + "." + fileNote
-          : "No non-empty log records were found in the sample.";
+          : "No non-empty log records were detected in the initial sample.";
 
         if (result.uncertain) {
           formatChoiceWrap.hidden = false;
@@ -160,7 +201,7 @@
           if (genericSamples.every((item) => !item.pattern)) {
             const option = document.createElement("option");
             option.value = "";
-            option.textContent = "No safe sample available — choose a known format or generic parsing";
+            option.textContent = "No safe sample available — select a known family or generic parsing";
             customSampleSelect.append(option);
           }
         }
@@ -284,6 +325,79 @@
     customConfirm?.addEventListener("change", () => {
       submitButton.disabled = formatChoice.value === "custom" && !customConfirm.checked;
     });
+
+    const updateTelemetryStages = (activeIdx, percent) => {
+      if (telemetryBar) telemetryBar.style.width = `${Math.max(8, Math.min(100, percent))}%`;
+      telemetryStages.forEach((el) => {
+        const idx = Number(el.dataset.stage || 0);
+        el.classList.toggle("is-done", idx < activeIdx);
+        el.classList.toggle("is-active", idx === activeIdx);
+      });
+    };
+
+    const runAsyncAnalysis = (formData) => {
+      if (!telemetryBox) return analysisForm.submit();
+      telemetryBox.hidden = false;
+      updateTelemetryStages(1, 12);
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", asyncAnalyzeUrl, true);
+      xhr.upload.onprogress = (evt) => {
+        if (!evt.lengthComputable) return;
+        const pct = Math.round((evt.loaded / evt.total) * 35);
+        if (telemetryStage) telemetryStage.textContent = `Uploading payload (${formatBytes(evt.loaded)} / ${formatBytes(evt.total)})…`;
+        updateTelemetryStages(1, Math.max(10, pct));
+      };
+      xhr.onload = () => {
+        let data = {};
+        try { data = JSON.parse(xhr.responseText || "{}"); } catch (e) {}
+        if (xhr.status >= 400 || !data.poll_url) {
+          telemetryBox.hidden = true;
+          submitButton.disabled = false;
+          submitButton.querySelector(".button-label").textContent = "Analyze logs";
+          setFormatError(data.error || "Analysis submission failed.");
+          return;
+        }
+        const pollTimer = setInterval(async () => {
+          try {
+            const res = await fetch(data.poll_url);
+            const snap = await res.json();
+            if (telemetryStage) telemetryStage.textContent = snap.stage || "Parsing stream…";
+            if (telemetryFile) telemetryFile.textContent = snap.current_file || "—";
+            if (telemetryLines) telemetryLines.textContent = (snap.lines_scanned || 0).toLocaleString();
+            if (telemetryRate) telemetryRate.textContent = `${(snap.throughput_lps || 0).toLocaleString()}/s`;
+            if (telemetryAlerts) telemetryAlerts.textContent = (snap.alerts_found || 0).toLocaleString();
+            if (telemetryElapsed) telemetryElapsed.textContent = `${(snap.elapsed_seconds || 0).toFixed(1)}s`;
+            const idx = snap.stage_index || 2;
+            const pct = snap.status === "done" ? 100 : Math.min(92, 35 + idx * 14);
+            updateTelemetryStages(idx, pct);
+            if (snap.status === "done" && snap.redirect_url) {
+              clearInterval(pollTimer);
+              updateTelemetryStages(5, 100);
+              setTimeout(() => { window.location.assign(snap.redirect_url); }, 220);
+            } else if (snap.status === "error") {
+              clearInterval(pollTimer);
+              telemetryBox.hidden = true;
+              submitButton.disabled = false;
+              submitButton.querySelector(".button-label").textContent = "Analyze logs";
+              setFormatError(snap.error || "Analysis failed during streaming.");
+            }
+          } catch (err) {
+            clearInterval(pollTimer);
+            telemetryBox.hidden = true;
+            submitButton.disabled = false;
+            submitButton.querySelector(".button-label").textContent = "Analyze logs";
+          }
+        }, 120);
+      };
+      xhr.onerror = () => {
+        telemetryBox.hidden = true;
+        submitButton.disabled = false;
+        submitButton.querySelector(".button-label").textContent = "Analyze logs";
+        setFormatError("Network error while streaming upload.");
+      };
+      xhr.send(formData);
+    };
+
     if (analysisForm) {
       analysisForm.addEventListener("submit", (event) => {
         if (currentMode === "paste" && (!fileInput.files || !fileInput.files.length)) {
@@ -299,10 +413,11 @@
           customConfirm.focus();
           return;
         }
+        event.preventDefault();
         submitButton.disabled = true;
-        submitButton.querySelector(".button-label").textContent = "Analyzing logs…";
-        analyzeStatus.hidden = false;
-        analyzeStatus.textContent = "Scanning the complete input line by line and preparing the analysis.";
+        submitButton.querySelector(".button-label").textContent = "Streaming…";
+        analyzeStatus.hidden = true;
+        runAsyncAnalysis(new FormData(analysisForm));
       });
     }
   </script>
